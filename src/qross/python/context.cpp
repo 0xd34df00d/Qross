@@ -201,8 +201,9 @@ std::expected<QVariant, Error> PythonContext::callFunction(const QString& name, 
     const Scope scope(this);
     PyObject* const dict = PyModule_GetDict(ensureModule());
 
-    PyObject* const function = PyDict_GetItemString(dict, name.toUtf8().constData());
-    if (!function || !PyCallable_Check(function))
+    // Argument conversion can re-enter Python and remove the function from its module.
+    const Ref function = Ref::borrowed(PyDict_GetItemString(dict, name.toUtf8().constData()));
+    if (!function || !PyCallable_Check(function.get()))
         return std::unexpected(Error { QStringLiteral("No such function \"%1\"").arg(name) });
 
     Ref arguments(PyTuple_New(args.size()));
@@ -214,7 +215,7 @@ std::expected<QVariant, Error> PythonContext::callFunction(const QString& name, 
         PyTuple_SET_ITEM(arguments.get(), i, argument);
     }
 
-    const Ref result(PyObject_CallObject(function, arguments.get()));
+    const Ref result(PyObject_CallObject(function.get(), arguments.get()));
     const auto value = result ? toVariant(result.get()) : std::nullopt;
     if (!value)
         return std::unexpected(takeException());

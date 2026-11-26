@@ -12,6 +12,12 @@
 #include <QtCore/QStringListModel>
 #include <QtTest/QTest>
 
+struct ReentrantArgument
+{
+    Qross::Script* script;
+};
+Q_DECLARE_METATYPE(ReentrantArgument)
+
 class Host : public QObject
 {
     Q_OBJECT
@@ -517,6 +523,31 @@ checks.extend([times == {}, sorted(converted_times) == ['first', 'second'],
 )py");
         QVERIFY2(!script->error(), describe(*script).constData());
         QCOMPARE(script->evaluate("checks")->toList(), QVariantList({ true, true, true, true, true, true, true, true, true }));
+        QCOMPARE(script->evaluate("1 + 1")->toInt(), 2);
+    }
+
+    void keepsFunctionsDuringArgumentConversion()
+    {
+        Qross::Manager::self().registerMetaTypeHandler(QMetaType::fromType<ReentrantArgument>().name(), +[](void* pointer) -> QVariant {
+            const auto* const argument = static_cast<ReentrantArgument*>(pointer);
+            return argument->script->evaluate("del target") ? QVariant(42) : QVariant();
+        });
+        const auto script = run(R"py(
+deleted = []
+class Callable:
+    def __call__(self, value):
+        return [value, deleted.copy()]
+
+    def __del__(self):
+        deleted.append('target')
+
+target = Callable()
+)py");
+        QVERIFY2(!script->error(), describe(*script).constData());
+        const auto result = script->call(QStringLiteral("target"), { QVariant::fromValue(ReentrantArgument { script.get() }) });
+        QVERIFY2(result, describe(*script).constData());
+        QCOMPARE(result->toList(), QVariantList({ 42, QVariantList() }));
+        QCOMPARE(script->evaluate("deleted")->toStringList(), QStringList({ QStringLiteral("target") }));
         QCOMPARE(script->evaluate("1 + 1")->toInt(), 2);
     }
 
