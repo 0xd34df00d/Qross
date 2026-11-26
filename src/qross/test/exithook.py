@@ -11,6 +11,8 @@ import atexit
 
 def leave():
     print("exit hook sees", ", ".join(Qross.interpreters()))
+    # The Manager emits this once the interpreter is gone.
+    Qross.destroyed.connect(lambda manager: None)
 
 
 Qross.interpreters()

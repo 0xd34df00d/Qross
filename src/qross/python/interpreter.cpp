@@ -52,6 +52,8 @@ PythonInterpreter::~PythonInterpreter()
         return;
     PyEval_RestoreThread(m_mainThread);
     Py_FinalizeEx();
+    // An exit hook can connect again, and a relay left behind would call into what is gone.
+    PythonFunction::deleteAll();
 }
 
 std::expected<std::unique_ptr<Context>, Error> PythonInterpreter::createContext(Script* script)
