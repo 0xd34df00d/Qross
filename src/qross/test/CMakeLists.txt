@@ -29,6 +29,7 @@ if(QROSS_WITH_PYTHON)
     qross_set_test_environment(python)
 
     qross_add_script_test(python_unittest ${CMAKE_CURRENT_SOURCE_DIR}/unittest.py)
+    qross_add_exit_test(python_exit_hook ${CMAKE_CURRENT_SOURCE_DIR}/exithook.py "exit hook sees [a-z, ]*python")
 endif()
 
 if(QROSS_WITH_RUBY)
@@ -38,4 +39,5 @@ if(QROSS_WITH_RUBY)
     qross_set_test_environment(ruby)
 
     qross_add_script_test(ruby_unittest ${CMAKE_CURRENT_SOURCE_DIR}/unittest.rb)
+    qross_add_exit_test(ruby_exit_hook ${CMAKE_CURRENT_SOURCE_DIR}/exithook.rb "exit hook sees [a-z, ]*ruby")
 endif()

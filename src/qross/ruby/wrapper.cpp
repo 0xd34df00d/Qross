@@ -55,7 +55,9 @@ namespace
 
     const Index& indexOf(const QMetaObject* meta)
     {
-        static QHash<const QMetaObject*, Index> cache;
+        // Never destroyed: the exit hooks of scripts run when the Manager goes, which is
+        // during static destruction unless the host finalizes it, and they call methods.
+        static auto& cache = *new QHash<const QMetaObject*, Index>;
         const auto found = cache.constFind(meta);
         if (found != cache.cend())
             return found.value();
@@ -660,7 +662,8 @@ namespace
 
     VALUE classFor(const QMetaObject* meta)
     {
-        static QHash<const QMetaObject*, VALUE*> classes;
+        // Never destroyed, for the same reason as the cache of indexOf().
+        static auto& classes = *new QHash<const QMetaObject*, VALUE*>;
         if (VALUE* const found = classes.value(meta))
             return *found;
 
