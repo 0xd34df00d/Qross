@@ -202,7 +202,7 @@ namespace
         return argument.value.isValid();
     }
 
-    /// Fills \p argument for a parameter or property of \p type, or explains in a TypeError why \p value does not fit.
+    /// Fills \p argument for a parameter or property of \p type, which must be valid, or explains in a TypeError why \p value does not fit.
     std::expected<void, VALUE> convertArgument(VALUE value, QMetaType type, Argument& argument)
     {
         if (type == QMetaType::fromType<QVariant>())
@@ -287,6 +287,15 @@ namespace
         return fail(rb_eTypeError, QStringLiteral("cannot convert %1 to %2").arg(QString::fromUtf8(rb_obj_classname(value)), QString::fromLatin1(type.name())));
     }
 
+    /// Succeeds when the metatype system knows every parameter type of \p method; otherwise names the one it does not know in a TypeError.
+    std::expected<void, VALUE> requireKnownParameters(const QMetaMethod& method)
+    {
+        for (int i = 0; i < method.parameterCount(); ++i)
+            if (!method.parameterMetaType(i).isValid())
+                return fail(rb_eTypeError, QStringLiteral("the parameter type %1 of %2() is unknown to the metatype system").arg(QString::fromLatin1(method.parameterTypeName(i)), QString::fromLatin1(method.name())));
+        return {};
+    }
+
     Result callMetaMethod(QObject* object, const QByteArray& name, int argc, const VALUE* argv)
     {
         const QMetaObject* const meta = object->metaObject();
@@ -302,7 +311,7 @@ namespace
                 continue;
             arguments.clear();
             arguments.resize(argc);
-            std::expected<void, VALUE> converted;
+            std::expected<void, VALUE> converted = requireKnownParameters(candidate);
             for (int i = 0; i < argc && converted; ++i)
                 converted = convertArgument(argv[i], candidate.parameterMetaType(i), arguments[i]);
             if (converted)

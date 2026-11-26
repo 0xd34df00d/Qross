@@ -6,6 +6,7 @@
 #include <qross/core/manager.h>
 #include <qross/core/object.h>
 #include <qross/core/script.h>
+#include <qross/core/wrapperinterface.h>
 #include <csignal>
 #include <expected>
 #include <thread>
@@ -21,6 +22,18 @@
 #include <QtCore/QTemporaryDir>
 #include <QtTest/QTest>
 
+// Never defined, so that the metatype system does not know Opaque*.
+struct Opaque;
+
+class StandIn
+    : public QObject
+    , public Qross::WrapperInterface
+{
+    Q_OBJECT
+public:
+    void* wrappedObject() const override { return const_cast<StandIn*>(this); }
+};
+
 class Host : public QObject
 {
     Q_OBJECT
@@ -28,6 +41,7 @@ class Host : public QObject
 
     Qross::Object::Ptr m_kept;
     int m_number = 17;
+    int m_opaqueCalls = 0;
     QStringListModel m_model { QStringList({ QStringLiteral("alpha"), QStringLiteral("beta") }), this };
 public:
     enum Mode
@@ -39,6 +53,7 @@ public:
 
     Qross::Object::Ptr kept() const { return m_kept; }
     void forget() { m_kept.reset(); }
+    int opaqueCalls() const { return m_opaqueCalls; }
     int listeners() const { return receivers(SIGNAL(fired(int))) + receivers(SIGNAL(named(QString))); }
 Q_SIGNALS:
     void fired(int n);
@@ -57,6 +72,9 @@ public Q_SLOTS:
     QPoint point(const QPoint& value) { return value; }
     QSize size(const QSize& value) { return value; }
     QRect rect(const QRect& value) { return value; }
+    void opaque(Opaque*) { ++m_opaqueCalls; }
+    int either(Opaque*) { return ++m_opaqueCalls; }
+    int either(int value) { return value; }
     QStringList methods(Qross::Object::Ptr object) { return object ? object->methodNames() : QStringList(); }
     QVariant call(Qross::Object::Ptr object, const QString& method, const QVariantList& args = QVariantList())
     {
@@ -498,6 +516,26 @@ Global.point([1.5, -1.5]) == [1, -1],
 ])rb");
         QVERIFY2(boundaries, describe(*script).constData());
         QCOMPARE(boundaries->toList(), QVariantList({ true, true, true, true, true, true, true, true }));
+    }
+
+    void refusesUnknownParameterTypes()
+    {
+        StandIn standIn;
+        const auto script = run("nil", &standIn);
+        QVERIFY2(!script->error(), describe(*script).constData());
+        const auto results = script->evaluate(R"rb(
+[nil, 1, 'text', Global, Local].map do |argument|
+  Global.opaque(argument)
+  'called'
+rescue TypeError => error
+  error.message
+end
+)rb");
+        QVERIFY2(results, describe(*script).constData());
+        const QString refusal = QStringLiteral("the parameter type Opaque* of opaque() is unknown to the metatype system");
+        QCOMPARE(results->toStringList(), QStringList(5, refusal));
+        QCOMPARE(script->evaluate("Global.either(7)")->toInt(), 7);
+        QCOMPARE(m_global.opaqueCalls(), 0);
     }
 
     void reportsDateClassLookupFailures_data()
