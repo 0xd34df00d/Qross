@@ -154,7 +154,7 @@ namespace
         return argument.value.isValid();
     }
 
-    /// Fills \p argument for a parameter or property of \p type, raising TypeError when \p object does not fit.
+    /// Fills \p argument for a parameter or property of \p type, which must be valid, raising TypeError when \p object does not fit.
     bool convertArgument(PyObject* object, QMetaType type, Argument& argument)
     {
         if (type == QMetaType::fromType<QVariant>())
@@ -246,6 +246,19 @@ namespace
         return false;
     }
 
+    /// \return whether the metatype system knows every parameter type of \p method, raising TypeError otherwise.
+    bool hasKnownParameters(const QMetaMethod& method)
+    {
+        for (int i = 0; i < method.parameterCount(); ++i)
+        {
+            if (method.parameterMetaType(i).isValid())
+                continue;
+            PyErr_Format(PyExc_TypeError, "the parameter type %s of %s() is unknown to the metatype system", method.parameterTypeName(i).constData(), method.name().constData());
+            return false;
+        }
+        return true;
+    }
+
     QMetaMethod findSignal(const QMetaObject* meta, const char* name)
     {
         for (const int index : indexOf(meta).methods.value(name))
@@ -310,7 +323,7 @@ namespace
                 continue;
             arguments.clear();
             arguments.resize(count);
-            bool converted = true;
+            bool converted = hasKnownParameters(candidate);
             for (Py_ssize_t i = 0; i < count && converted; ++i)
                 converted = convertArgument(PyTuple_GET_ITEM(args, i), candidate.parameterMetaType(int(i)), arguments[i]);
             if (converted)

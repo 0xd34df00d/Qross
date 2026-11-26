@@ -6,6 +6,7 @@
 #include <qross/core/manager.h>
 #include <qross/core/object.h>
 #include <qross/core/script.h>
+#include <qross/core/wrapperinterface.h>
 #include <thread>
 #include <QtCore/QCoreApplication>
 #include <QtCore/QPointer>
@@ -18,6 +19,18 @@ struct ReentrantArgument
 };
 Q_DECLARE_METATYPE(ReentrantArgument)
 
+// Never defined, so that the metatype system does not know Opaque*.
+struct Opaque;
+
+class StandIn
+    : public QObject
+    , public Qross::WrapperInterface
+{
+    Q_OBJECT
+public:
+    void* wrappedObject() const override { return const_cast<StandIn*>(this); }
+};
+
 class Host : public QObject
 {
     Q_OBJECT
@@ -25,6 +38,7 @@ class Host : public QObject
 
     Qross::Object::Ptr m_kept;
     QVariantList m_seen;
+    int m_opaqueCalls = 0;
     QStringList m_names { QStringLiteral("alpha"), QStringLiteral("beta") };
     QStringListModel m_model { QStringList({ QStringLiteral("alpha"), QStringLiteral("beta") }), this };
 public:
@@ -38,6 +52,7 @@ public:
     Qross::Object::Ptr kept() const { return m_kept; }
     void forget() { m_kept.reset(); }
     QVariantList seen() const { return m_seen; }
+    int opaqueCalls() const { return m_opaqueCalls; }
     QStringList names() const { return m_names; }
     void setNames(const QStringList& names) { m_names = names; }
     int listeners() const { return receivers(SIGNAL(fired(int))) + receivers(SIGNAL(named(QString))); }
@@ -52,6 +67,9 @@ public Q_SLOTS:
     bool isNull(Qross::Object::Ptr object) { return object.isNull(); }
     Qross::Object::Ptr same(Qross::Object::Ptr object) { return object; }
     QVariant echo(const QVariant& value) { return value; }
+    void opaque(Opaque*) { ++m_opaqueCalls; }
+    int either(Opaque*) { return ++m_opaqueCalls; }
+    int either(int value) { return value; }
     QStringList methods(Qross::Object::Ptr object) { return object ? object->methodNames() : QStringList(); }
     QVariant call(Qross::Object::Ptr object, const QString& method, const QVariantList& args = QVariantList())
     {
@@ -587,6 +605,26 @@ for call in (lambda: Global.setProperty('\ud800', 42), lambda: Global.property('
 )py");
         QVERIFY2(!script->error(), describe(*script).constData());
         QCOMPARE(script->evaluate("results")->toStringList(), QStringList({ QStringLiteral("refused"), QStringLiteral("refused"), QStringLiteral("refused"), QStringLiteral("refused") }));
+    }
+
+    void refusesUnknownParameterTypes()
+    {
+        StandIn standIn;
+        const auto script = run(R"py(
+results = []
+for argument in (None, 1, 'text', Global, Local):
+    try:
+        Global.opaque(argument)
+        results.append('called')
+    except TypeError as error:
+        results.append(str(error))
+)py",
+            &standIn);
+        QVERIFY2(!script->error(), describe(*script).constData());
+        const QString refusal = QStringLiteral("the parameter type Opaque* of opaque() is unknown to the metatype system");
+        QCOMPARE(script->evaluate("results")->toStringList(), QStringList(5, refusal));
+        QCOMPARE(script->evaluate("Global.either(7)")->toInt(), 7);
+        QCOMPARE(m_global.opaqueCalls(), 0);
     }
 
     void registersModules()
