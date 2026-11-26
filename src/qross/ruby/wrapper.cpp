@@ -7,6 +7,9 @@
  **********************************************************************/
 
 #include "wrapper.h"
+#include <climits>
+#include <cmath>
+#include <limits>
 #include <QtCore/QHash>
 #include <QtCore/QMetaMethod>
 #include <QtCore/QMetaProperty>
@@ -100,13 +103,56 @@ namespace
         void* data() { return variant ? static_cast<void*>(&value) : value.data(); }
     };
 
-    bool numbers(VALUE array, long count, double* out)
+    bool fitsInteger(VALUE value, QMetaType type)
+    {
+        if (!RB_INTEGER_TYPE_P(value))
+            return true;
+        bool isUnsigned = false;
+        switch (type.id())
+        {
+        case QMetaType::UChar:
+        case QMetaType::UShort:
+        case QMetaType::UInt:
+        case QMetaType::ULong:
+        case QMetaType::ULongLong:
+            isUnsigned = true;
+            break;
+        case QMetaType::Char:
+            isUnsigned = !std::numeric_limits<char>::is_signed;
+            break;
+        case QMetaType::SChar:
+        case QMetaType::Short:
+        case QMetaType::Int:
+        case QMetaType::Long:
+        case QMetaType::LongLong:
+            break;
+        default:
+            if (!(type.flags() & QMetaType::IsEnumeration))
+                return true;
+            isUnsigned = type.flags() & QMetaType::IsUnsignedEnumeration;
+            break;
+        }
+
+        quint64 magnitude = 0;
+        const int sign = rb_integer_pack(value, &magnitude, 1, sizeof magnitude, 0, INTEGER_PACK_NATIVE_BYTE_ORDER);
+        if (sign < -1 || sign > 1)
+            return false;
+        const int bits = int(type.sizeOf()) * CHAR_BIT;
+        if (bits <= 0 || bits > 64)
+            return false;
+        const quint64 maximum = isUnsigned && bits == 64 ? std::numeric_limits<quint64>::max() : (quint64(1) << (bits - !isUnsigned)) - 1;
+        return sign < 0 ? !isUnsigned && magnitude <= maximum + 1 : magnitude <= maximum;
+    }
+
+    bool numbers(VALUE array, long count, double* out, bool integral = false)
     {
         if (!RB_TYPE_P(array, T_ARRAY) || RARRAY_LEN(array) != count)
             return false;
         for (long i = 0; i < count; ++i)
         {
             const VALUE item = rb_ary_entry(array, i);
+            if (integral && !fitsInteger(item, QMetaType::fromType<int>()))
+                return false;
             if (RB_FLOAT_TYPE_P(item))
                 out[i] = RFLOAT_VALUE(item);
             else if (FIXNUM_P(item))
@@ -114,6 +160,8 @@ namespace
             else if (RB_TYPE_P(item, T_BIGNUM))
                 out[i] = rb_big2dbl(item);
             else
+                return false;
+            if (integral && (!std::isfinite(out[i]) || out[i] < std::numeric_limits<int>::min() || out[i] > std::numeric_limits<int>::max()))
                 return false;
         }
         return true;
@@ -125,7 +173,7 @@ namespace
         switch (type.id())
         {
         case QMetaType::QSize:
-            if (numbers(value, 2, n))
+            if (numbers(value, 2, n, true))
                 argument.value = QSize(int(n[0]), int(n[1]));
             break;
         case QMetaType::QSizeF:
@@ -133,7 +181,7 @@ namespace
                 argument.value = QSizeF(n[0], n[1]);
             break;
         case QMetaType::QPoint:
-            if (numbers(value, 2, n))
+            if (numbers(value, 2, n, true))
                 argument.value = QPoint(int(n[0]), int(n[1]));
             break;
         case QMetaType::QPointF:
@@ -141,7 +189,7 @@ namespace
                 argument.value = QPointF(n[0], n[1]);
             break;
         case QMetaType::QRect:
-            if (numbers(value, 4, n))
+            if (numbers(value, 4, n, true))
                 argument.value = QRect(int(n[0]), int(n[1]), int(n[2]), int(n[3]));
             break;
         case QMetaType::QRectF:
@@ -208,6 +256,9 @@ namespace
         }
         if (convertGeometry(value, type, argument))
             return {};
+
+        if (!fitsInteger(value, type))
+            return fail(rb_eRangeError, QStringLiteral("integer beyond the range of %1").arg(QString::fromLatin1(type.name())));
 
         auto converted = toVariant(value);
         if (!converted)
