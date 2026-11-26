@@ -39,4 +39,7 @@ namespace Qross
 
     /// \return a UTF-8 String with the text of \p string.
     VALUE fromString(const QString& string);
+
+    /// \return the symbol named \p name. rb_intern() takes ASCII only and raises for anything else.
+    ID intern(const QString& name);
 }

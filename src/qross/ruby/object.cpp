@@ -33,8 +33,7 @@ std::expected<QVariant, Error> RubyObject::callMethod(const QString& name, const
         return std::unexpected(thread.error());
     const RubyContext::Scope scope(m_context);
 
-    const QByteArray utf8 = name.toUtf8();
-    const ID method = rb_intern2(utf8.constData(), utf8.size());
+    const ID method = intern(name);
     const Result known = callProtected(m_value, rb_intern("respond_to?"), { ID2SYM(method) });
     if (!known)
         return std::unexpected(errorOf(known.error()));

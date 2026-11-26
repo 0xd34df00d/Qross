@@ -262,6 +262,40 @@ ok = checks.all?
         QVERIFY2(script->evaluate("ok")->toBool(), qPrintable(script->evaluate("checks.inspect")->toString()));
     }
 
+    void takesNamesBeyondAscii()
+    {
+        Host local;
+        const QByteArray code = R"rb(
+def grüße(name) = "Grüße, #{name}"
+
+answer = Object.new
+def answer.maß = 42
+Global.keep(answer)
+)rb";
+        Qross::Config config { .source = Qross::Code { code, QStringLiteral("tst") }, .interpreter = QStringLiteral("ruby") };
+        config.objects << Qross::Published { &local, QStringLiteral("größe") } << Qross::Published { &local, QStringLiteral("Größe") };
+        Qross::Script script(std::move(config));
+        QVERIFY2(script.run(), describe(script).constData());
+        const auto published = script.evaluate("[größe == Global, größe == Größe, Größe() == größe]");
+        QVERIFY2(published, describe(script).constData());
+        QCOMPARE(published->toList(), QVariantList({ false, true, true }));
+
+        QCOMPARE(script.functionNames(), QStringList(QStringLiteral("grüße")));
+        const auto greeting = script.call(QStringLiteral("grüße"), { QStringLiteral("Welt") });
+        QVERIFY2(greeting, describe(script).constData());
+        QCOMPARE(greeting->toString(), QStringLiteral("Grüße, Welt"));
+        const auto missing = script.call(QStringLiteral("grüßt"));
+        QVERIFY(!missing);
+        QCOMPARE(missing.error().message, QStringLiteral("No such function \"grüßt\""));
+        QVERIFY(!script.call(QString(QChar(0xd800))));
+
+        const Qross::Object::Ptr kept = m_global.kept();
+        m_global.forget();
+        QVERIFY(kept);
+        QCOMPARE(kept->callMethod(QStringLiteral("maß"))->toInt(), 42);
+        QVERIFY(!kept->callMethod(QStringLiteral("maße")));
+    }
+
     void connectsSignalsAutomatically()
     {
         Host local;

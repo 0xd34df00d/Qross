@@ -123,11 +123,10 @@ std::expected<void, Error> RubyContext::ensureContext()
 
 void RubyContext::publish(VALUE accessors, const QString& name, QObject* object)
 {
-    const QByteArray utf8 = name.toUtf8();
-    const ID id = rb_intern2(utf8.constData(), utf8.size());
+    const ID id = intern(name);
     const VALUE wrapper = wrapObject(object);
     rb_hash_aset(rb_ivar_get(m_self, objectsKey()), ID2SYM(id), wrapper);
-    rb_define_method(accessors, utf8.constData(), publishedObject, 0);
+    rb_define_method_id(accessors, id, publishedObject, 0);
     if (rb_is_const_id(id))
         rb_const_set(rb_singleton_class(m_self), id, wrapper);
 }
@@ -225,8 +224,7 @@ std::expected<QVariant, Error> RubyContext::callFunction(const QString& name, co
         return std::unexpected(ready.error());
     const Scope scope(this);
 
-    const QByteArray utf8 = name.toUtf8();
-    const ID id = rb_intern2(utf8.constData(), utf8.size());
+    const ID id = intern(name);
     if (!RTEST(rb_ary_includes(functions(), ID2SYM(id))))
         return std::unexpected(Error { QStringLiteral("No such function \"%1\"").arg(name) });
 

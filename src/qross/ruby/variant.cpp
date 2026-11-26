@@ -254,6 +254,12 @@ VALUE Qross::fromString(const QString& string)
     return rb_utf8_str_new(utf8.constData(), utf8.size());
 }
 
+ID Qross::intern(const QString& name)
+{
+    const QByteArray utf8 = name.toUtf8();
+    return rb_intern3(utf8.constData(), utf8.size(), rb_utf8_encoding());
+}
+
 QString Qross::toString(VALUE value)
 {
     if (RB_SYMBOL_P(value))
