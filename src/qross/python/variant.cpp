@@ -288,12 +288,18 @@ std::optional<QVariant> Qross::toVariant(PyObject* object)
     }
     if (PyDict_Check(object))
     {
+        // Converting a key or value can run Python code that changes the dictionary.
+        // Keep the entries alive and iterate a snapshot across those callbacks.
+        const Ref entries(PyDict_Items(object));
+        if (!entries)
+            return std::nullopt;
         QVariantMap map;
-        PyObject* key = nullptr;
-        PyObject* value = nullptr;
-        Py_ssize_t position = 0;
-        while (PyDict_Next(object, &position, &key, &value))
+        const Py_ssize_t count = PyList_GET_SIZE(entries.get());
+        for (Py_ssize_t i = 0; i < count; ++i)
         {
+            PyObject* const entry = PyList_GET_ITEM(entries.get(), i);
+            PyObject* const key = PyTuple_GET_ITEM(entry, 0);
+            PyObject* const value = PyTuple_GET_ITEM(entry, 1);
             const Ref name(PyObject_Str(key));
             const auto converted = name ? toVariant(value) : std::nullopt;
             if (!converted)

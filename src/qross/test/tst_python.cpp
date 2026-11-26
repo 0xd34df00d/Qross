@@ -481,6 +481,45 @@ huge = 10**1000
         QCOMPARE(script->evaluate("1 + 1")->toInt(), 2);
     }
 
+    void keepsDictionaryEntriesDuringConversion()
+    {
+        const auto script = run(R"py(
+from datetime import datetime, timedelta, tzinfo
+
+deleted = []
+class Value:
+    label = 'kept'
+
+    def __del__(self):
+        deleted.append('destroyed')
+
+class Key:
+    def __str__(self):
+        mapping.clear()
+        return 'first'
+
+mapping = {Key(): Value(), 'second': 42}
+converted = Global.echo(mapping)
+checks = [mapping == {}, sorted(converted) == ['first', 'second'],
+          converted['first'].label == 'kept', deleted == []]
+converted.clear()
+checks.append(deleted == ['destroyed'])
+
+class ClearingZone(tzinfo):
+    def utcoffset(self, dt):
+        times.clear()
+        return timedelta(0)
+
+times = {'first': datetime(2024, 1, 2, tzinfo=ClearingZone()), 'second': 42}
+converted_times = Global.echo(times)
+checks.extend([times == {}, sorted(converted_times) == ['first', 'second'],
+               converted_times['first'].year == 2024, converted_times['second'] == 42])
+)py");
+        QVERIFY2(!script->error(), describe(*script).constData());
+        QCOMPARE(script->evaluate("checks")->toList(), QVariantList({ true, true, true, true, true, true, true, true, true }));
+        QCOMPARE(script->evaluate("1 + 1")->toInt(), 2);
+    }
+
     void keepsPropertiesOnFailedSequences()
     {
         const auto script = run(R"py(
