@@ -24,10 +24,20 @@ using namespace Qross;
 
 namespace
 {
-    VALUE classNamed(const char* name)
+    VALUE findClass(VALUE argument)
     {
+        const auto* const name = reinterpret_cast<const char*>(argument);
         const ID id = rb_intern(name);
-        return rb_const_defined(rb_cObject, id) ? rb_const_get(rb_cObject, id) : Qnil;
+        const VALUE klass = rb_const_defined(rb_cObject, id) ? rb_const_get(rb_cObject, id) : Qnil;
+        if (!NIL_P(klass) && !RB_TYPE_P(klass, T_CLASS) && !RB_TYPE_P(klass, T_MODULE))
+            rb_raise(rb_eTypeError, "%s is not a class or module", name);
+        return klass;
+    }
+
+    Result classNamed(const char* name)
+    {
+        // Constant lookup can run an autoloader, and scripts can replace the constant.
+        return runProtected(findClass, reinterpret_cast<VALUE>(name));
     }
 
     Result fromList(const QVariantList& list)
@@ -91,10 +101,12 @@ namespace
     {
         if (!date.isValid())
             return Qnil;
-        const VALUE klass = classNamed("Date");
-        if (NIL_P(klass))
+        const Result klass = classNamed("Date");
+        if (!klass)
+            return klass;
+        if (NIL_P(*klass))
             return fromString(date.toString(Qt::ISODate));
-        return callProtected(klass, rb_intern("new"), { INT2NUM(date.year()), INT2NUM(date.month()), INT2NUM(date.day()) });
+        return callProtected(*klass, rb_intern("new"), { INT2NUM(date.year()), INT2NUM(date.month()), INT2NUM(date.day()) });
     }
 
     VALUE fromColor(const QColor& color)
@@ -175,8 +187,10 @@ namespace
 
     std::expected<QVariant, VALUE> fromDate(VALUE date)
     {
-        const VALUE dateTimeClass = classNamed("DateTime");
-        if (!NIL_P(dateTimeClass) && RTEST(rb_obj_is_kind_of(date, dateTimeClass)))
+        const Result dateTimeClass = classNamed("DateTime");
+        if (!dateTimeClass)
+            return std::unexpected(dateTimeClass.error());
+        if (!NIL_P(*dateTimeClass) && RTEST(rb_obj_is_kind_of(date, *dateTimeClass)))
         {
             const Result time = callProtected(date, rb_intern("to_time"), {});
             if (!time)
@@ -407,8 +421,10 @@ std::expected<QVariant, VALUE> Qross::toVariant(VALUE value)
         return QVariant::fromValue(unwrapObject(value));
     if (RTEST(rb_obj_is_kind_of(value, rb_cTime)))
         return fromTime(value);
-    const VALUE dateClass = classNamed("Date");
-    if (!NIL_P(dateClass) && RTEST(rb_obj_is_kind_of(value, dateClass)))
+    const Result dateClass = classNamed("Date");
+    if (!dateClass)
+        return std::unexpected(dateClass.error());
+    if (!NIL_P(*dateClass) && RTEST(rb_obj_is_kind_of(value, *dateClass)))
         return fromDate(value);
 
     return QVariant::fromValue(Object::Ptr(new RubyObject(value)));

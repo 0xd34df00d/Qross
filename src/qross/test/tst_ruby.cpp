@@ -10,10 +10,12 @@
 #include <expected>
 #include <thread>
 #include <QtCore/QCoreApplication>
+#include <QtCore/QDate>
 #include <QtCore/QFile>
 #include <QtCore/QPoint>
 #include <QtCore/QPointer>
 #include <QtCore/QRect>
+#include <QtCore/QScopeGuard>
 #include <QtCore/QSize>
 #include <QtCore/QStringListModel>
 #include <QtCore/QTemporaryDir>
@@ -496,6 +498,54 @@ Global.point([1.5, -1.5]) == [1, -1],
 ])rb");
         QVERIFY2(boundaries, describe(*script).constData());
         QCOMPARE(boundaries->toList(), QVariantList({ true, true, true, true, true, true, true, true }));
+    }
+
+    void reportsDateClassLookupFailures_data()
+    {
+        QTest::addColumn<QByteArray>("name");
+        QTest::addColumn<bool>("autoload");
+        QTest::newRow("Date value") << QByteArray("Date") << false;
+        QTest::newRow("DateTime value") << QByteArray("DateTime") << false;
+        QTest::newRow("Date autoload") << QByteArray("Date") << true;
+        QTest::newRow("DateTime autoload") << QByteArray("DateTime") << true;
+    }
+
+    void reportsDateClassLookupFailures()
+    {
+        QFETCH(QByteArray, name);
+        QFETCH(bool, autoload);
+        const auto script = run(R"rb(
+saved_date = ::Date
+saved_datetime = ::DateTime
+date = ::Date.new(2026, 1, 2)
+def same(value) = value
+nil
+)rb");
+        QVERIFY2(!script->error(), describe(*script).constData());
+        const QByteArray restore = R"rb(
+Object.send(:remove_const, :Date) if Object.const_defined?(:Date, false)
+Object.send(:remove_const, :DateTime) if Object.const_defined?(:DateTime, false)
+Object.const_set(:Date, saved_date)
+Object.const_set(:DateTime, saved_datetime)
+nil
+)rb";
+        const auto cleanup = qScopeGuard([&] { (void)script->evaluate(restore); });
+        QByteArray code = "Object.send(:remove_const, :" + name + ")\n";
+        code += autoload ? "Object.autoload(:" + name + ", '/qross/nonexistent/date')\n" : "Object.const_set(:" + name + ", 1)\n";
+        code += name == "Date" ? "Object.new" : "date";
+
+        const auto returned = script->evaluate(code);
+        QVERIFY(!returned);
+        const QString type = autoload ? QStringLiteral("LoadError:") : QStringLiteral("TypeError:");
+        QVERIFY2(returned.error().message.startsWith(type), qPrintable(returned.error().message));
+        const auto passed = script->call(QStringLiteral("same"), { QDate(2026, 1, 2) });
+        QVERIFY(!passed);
+        QVERIFY2(passed.error().message.startsWith(type), qPrintable(passed.error().message));
+
+        QVERIFY(script->evaluate(restore));
+        const auto recovered = script->call(QStringLiteral("same"), { QDate(2026, 1, 2) });
+        QVERIFY2(recovered, describe(*script).constData());
+        QCOMPARE(recovered->toDate(), QDate(2026, 1, 2));
     }
 
     void keepsTimeZones()
