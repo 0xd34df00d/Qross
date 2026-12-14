@@ -15,6 +15,8 @@ add_library(qrossruby${SHLIB_SUFFIX} MODULE
     variant.h
     call.cpp
     call.h
+    stack.cpp
+    stack.h
     rubyapi.h
 )
 target_link_libraries(qrossruby${SHLIB_SUFFIX} PRIVATE Qross::Core Qt6::Gui Ruby::Ruby)

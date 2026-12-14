@@ -185,6 +185,13 @@ must stay on their thread: automatically connected handlers are called
 there, but one connected with `connect()` is called on the thread of the
 sender, which therefore has to be the engine's.
 
+A script that recurses through the application, say with a handler that
+calls a slot which emits the signal again, is stopped as recursion within
+the language is: by `RecursionError` in Python, `RangeError` in JavaScript
+and `SystemStackError` in Ruby, and the application goes on. Ruby has no
+such check of its own for the stack of the machine, so Qross makes it, on
+Linux so far.
+
 The JavaScript backend imports QtQml into every engine, which makes
 QModelIndex and its relatives usable from scripts; `.options = { {
 QStringLiteral("qml"), false } }` in the script's `Config` turns that

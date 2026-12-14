@@ -79,8 +79,10 @@ Unreleased
   Qross:: with slots, signals, properties and enum keys as methods;
   connect() and disconnect() take a signal name or signature and a block
   or callable. Ruby runs only on the thread that started it, and the
-  signal handlers it would install stay with the application. The
-  safelevel option is gone with $SAFE, as is the QtRuby bridge.
+  signal handlers it would install stay with the application. A script
+  that recurses through the application gets SystemStackError before
+  the stack runs out. The safelevel option is gone with $SAFE, as is
+  the QtRuby bridge.
 * Python and Ruby raise OverflowError and RangeError for a number
   beyond the range of the integer parameter or property it is passed
   for.

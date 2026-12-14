@@ -16,6 +16,7 @@
 #include "call.h"
 #include "context.h"
 #include "function.h"
+#include "stack.h"
 #include "variant.h"
 
 QROSS_EXPORT_INTERPRETER(Qross::RubyInterpreter)
@@ -64,6 +65,19 @@ namespace
     VALUE requireDate(VALUE)
     {
         return rb_require("date");
+    }
+
+    VALUE fiberStackSize(VALUE)
+    {
+        return rb_eval_string("RubyVM::DEFAULT_PARAMS[:fiber_machine_stack_size]");
+    }
+
+    /// Without the answer, which only this implementation of Ruby gives, calls from fibers go unchecked.
+    void learnFiberStackSize()
+    {
+        const Result size = runProtected(fiberStackSize, Qnil);
+        if (size && FIXNUM_P(*size) && FIX2LONG(*size) > 0)
+            setFiberStackSize(size_t(FIX2LONG(*size)));
     }
 
     VALUE fullMessage(VALUE exception)
@@ -157,6 +171,7 @@ void RubyInterpreter::start()
     {
         // The host runs Ruby already.
         state = State::Up;
+        learnFiberStackSize();
         return;
     }
 
@@ -184,6 +199,7 @@ void RubyInterpreter::start()
         return;
     }
     ruby_script("qross");
+    learnFiberStackSize();
     // Dates have a Ruby class only with the date library loaded.
     if (!runProtected(requireDate, Qnil))
         qrosswarning(QStringLiteral("Ruby cannot load the date library; dates travel as strings"));

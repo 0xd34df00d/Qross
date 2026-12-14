@@ -23,6 +23,7 @@
 #include "context.h"
 #include "function.h"
 #include "object.h"
+#include "stack.h"
 #include "variant.h"
 
 using namespace Qross;
@@ -518,9 +519,14 @@ namespace
         return Qundef;
     }
 
+    Result stackLevelTooDeep()
+    {
+        return fail(rb_eSysStackError, QStringLiteral("stack level too deep"));
+    }
+
     VALUE methodMissing(int argc, VALUE* argv, VALUE self)
     {
-        const Result result = methodMissingImpl(argc, argv, self);
+        const Result result = stackNearlyFull() ? stackLevelTooDeep() : methodMissingImpl(argc, argv, self);
         if (!result)
             rb_exc_raise(result.error());
         if (*result == Qundef)
@@ -538,7 +544,12 @@ namespace
         return dynamic.contains(utf8) || (utf8.endsWith('=') && dynamic.contains(utf8.chopped(1))) ? Qtrue : Qfalse;
     }
 
-    /// Raises what \p Impl failed with, once nothing of it is left on the stack.
+    /**
+     * Raises what \p Impl failed with, once nothing of it is left on the
+     * stack, and SystemStackError without calling it when the stack is
+     * nearly full: every way from Ruby into the application leads through
+     * here or through methodMissing().
+     */
     template<auto Impl>
     struct Method;
 
@@ -547,7 +558,7 @@ namespace
     {
         static VALUE call(Args... args)
         {
-            const Result result = Impl(args...);
+            const Result result = stackNearlyFull() ? stackLevelTooDeep() : Impl(args...);
             if (!result)
                 rb_exc_raise(result.error());
             return *result;

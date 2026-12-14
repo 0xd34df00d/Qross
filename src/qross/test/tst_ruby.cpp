@@ -1097,6 +1097,87 @@ Local.connect(:fired) { |n| throw :done, 'thrown' }
         QCOMPARE(script->evaluate("1 + 1")->toInt(), 2);
     }
 
+    void endsRecursionThroughTheApplication()
+    {
+#ifndef Q_OS_LINUX
+        QSKIP("The backend knows the bounds of the stack only where pthread_getattr_np() tells them");
+#endif
+        Host local;
+        const auto script = run(R"rb(
+def fired(n)
+  Local.fired(n + 1)
+rescue SystemStackError => error
+  $stopped ||= [n, error.message]
+end
+
+class Ball
+  attr_reader :stopped
+
+  def bounce(n)
+    Global.call(self, 'bounce', [n + 1])
+  rescue SystemStackError => error
+    @stopped ||= [n, error.message]
+  end
+end
+)rb",
+            &local, Qross::AutoConnectSignals);
+        QVERIFY2(!script->error(), describe(*script).constData());
+
+        Q_EMIT local.fired(0);
+        const QVariantList stopped = script->evaluate("$stopped")->toList();
+        QCOMPARE(stopped.value(1).toString(), QStringLiteral("stack level too deep"));
+        QCOMPARE_GT(stopped.value(0).toInt(), 100);
+
+        const QVariantList bounced = script->evaluate("ball = Ball.new\nball.bounce(0)\nball.stopped")->toList();
+        QCOMPARE(bounced.value(1).toString(), QStringLiteral("stack level too deep"));
+        QCOMPARE_GT(bounced.value(0).toInt(), 100);
+
+        // A fiber runs on a stack of its own, a small one.
+        const QVariantList inFiber = script->evaluate("ball = Ball.new\nFiber.new { ball.bounce(0) }.resume\nball.stopped")->toList();
+        QCOMPARE(inFiber.value(1).toString(), QStringLiteral("stack level too deep"));
+        QCOMPARE_GT(inFiber.value(0).toInt(), 10);
+        QCOMPARE_LT(inFiber.value(0).toInt(), bounced.value(0).toInt());
+
+        const QVariantList inEnumerator = script->evaluate("$stopped = nil\nEnumerator.new { |yielder| Local.fired(0); yielder << $stopped }.next")->toList();
+        QCOMPARE(inEnumerator.value(1).toString(), QStringLiteral("stack level too deep"));
+        QCOMPARE_GT(inEnumerator.value(0).toInt(), 10);
+        QCOMPARE(script->evaluate("1 + 1")->toInt(), 2);
+    }
+
+    void reportsRecursionNoScriptRescues()
+    {
+#ifndef Q_OS_LINUX
+        QSKIP("The backend knows the bounds of the stack only where pthread_getattr_np() tells them");
+#endif
+        Host local;
+        const auto script = run(R"rb(
+def fired(n)
+  $deepest = n
+  Local.fired(n + 1)
+  $returned = n
+end
+)rb",
+            &local, Qross::AutoConnectSignals);
+        QVERIFY2(!script->error(), describe(*script).constData());
+
+        QTest::ignoreMessage(QtWarningMsg, QRegularExpression(QStringLiteral("SystemStackError: stack level too deep")));
+        Q_EMIT local.fired(0);
+        QCOMPARE_GT(script->evaluate("$deepest")->toInt(), 100);
+        QCOMPARE(script->evaluate("$returned")->toInt(), 0);
+    }
+
+    void callsTheApplicationFromFibersAndThreads()
+    {
+        const auto script = run("nil");
+        QVERIFY2(!script->error(), describe(*script).constData());
+        const auto results = script->evaluate(R"rb(
+enumerator = Enumerator.new { |yielder| yielder << Global.integer(2) }
+[Fiber.new { Global.integer(1) }.resume, enumerator.next, Thread.new { Global.integer(3) }.value]
+)rb");
+        QVERIFY2(results, describe(*script).constData());
+        QCOMPARE(results->toList(), QVariantList({ 1, 2, 3 }));
+    }
+
     void refusesObjectsTheirArgumentsDelete_data()
     {
         QTest::addColumn<QByteArray>("statement");
