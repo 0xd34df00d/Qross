@@ -11,8 +11,8 @@
 #include <QtCore/QList>
 #include <QtCore/QPointer>
 #include "../core/context.h"
+#include "anchor.h"
 #include "call.h"
-#include "rubyapi.h"
 
 namespace Qross
 {
@@ -39,8 +39,8 @@ namespace Qross
      */
     class RubyContext : public Context
     {
-        VALUE m_self = Qnil;
-        VALUE m_binding = Qnil;
+        Anchor m_self;
+        Anchor m_binding;
         QList<QPointer<RubyFunction>> m_connections;
     public:
         RubyContext(Interpreter* interpreter, Script* script);

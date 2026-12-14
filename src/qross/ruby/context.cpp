@@ -53,20 +53,19 @@ namespace
 RubyContext::RubyContext(Interpreter* interpreter, Script* script)
     : Context(interpreter, script)
 {
-    if (rubyRunning())
-    {
-        rb_gc_register_address(&m_self);
-        rb_gc_register_address(&m_binding);
-    }
 }
 
 RubyContext::~RubyContext()
 {
-    if (!rubyRunning())
+    if (onRubyThread())
+    {
+        resetContext();
         return;
-    resetContext();
-    rb_gc_unregister_address(&m_self);
-    rb_gc_unregister_address(&m_binding);
+    }
+    // The relays live on the Ruby thread, which is the one to delete them.
+    for (const QPointer<RubyFunction>& relay : std::as_const(m_connections))
+        if (relay)
+            relay->deleteLater();
 }
 
 RubyContext* RubyContext::current()

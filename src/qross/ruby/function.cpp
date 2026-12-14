@@ -24,7 +24,6 @@ RubyFunction::RubyFunction(QObject* sender, const QMetaMethod& signal, VALUE cal
     , m_callable(callable)
     , m_owner(owner)
 {
-    rb_gc_register_address(&m_callable);
     relays.insert(this);
     if (owner)
         owner->adopt(this);
@@ -34,8 +33,6 @@ RubyFunction::RubyFunction(QObject* sender, const QMetaMethod& signal, VALUE cal
 RubyFunction::~RubyFunction()
 {
     relays.remove(this);
-    if (rubyRunning())
-        rb_gc_unregister_address(&m_callable);
 }
 
 bool RubyFunction::matches(VALUE callable) const

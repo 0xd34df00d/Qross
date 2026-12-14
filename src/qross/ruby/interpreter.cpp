@@ -7,10 +7,12 @@
  **********************************************************************/
 
 #include "interpreter.h"
+#include <atomic>
 #include <csignal>
 #include <iterator>
 #include <QtCore/QRegularExpression>
 #include <QtCore/QThread>
+#include "anchor.h"
 #include "call.h"
 #include "context.h"
 #include "function.h"
@@ -26,11 +28,13 @@ namespace
     {
         Down,
         Up,
+        Leaving,
         Gone
     };
 
-    State state = State::Down;
-    QThread* rubyThread = nullptr;
+    // Read on any thread: that is how the others learn that Ruby is not theirs.
+    std::atomic<State> state = State::Down;
+    std::atomic<QThread*> rubyThread = nullptr;
     RubyInterpreter* serving = nullptr;
 
     /**
@@ -87,6 +91,13 @@ bool Qross::rubyRunning()
 bool Qross::onRubyThread()
 {
     return state == State::Up && QThread::currentThread() == rubyThread;
+}
+
+Collector Qross::collector()
+{
+    if (state != State::Up && state != State::Leaving)
+        return Collector::Gone;
+    return QThread::currentThread() == rubyThread ? Collector::Here : Collector::Elsewhere;
 }
 
 std::expected<void, Error> Qross::requireRubyThread()
@@ -187,8 +198,11 @@ RubyInterpreter::~RubyInterpreter()
         RubyFunction::deleteAll();
         if (m_owner)
         {
-            state = State::Gone;
+            // The exit hooks cannot call into scripts any more, but what they pass on is still kept and let go.
+            state = State::Leaving;
             ruby_cleanup(0);
+            state = State::Gone;
+            Anchor::releaseOrphans();
         }
     }
     else if (m_owner)
@@ -208,5 +222,8 @@ std::expected<std::unique_ptr<Context>, Error> RubyInterpreter::createContext(Sc
         return std::unexpected(claimed.error());
     if (m_failure)
         return std::unexpected(*m_failure);
+    // A context holds Ruby values from the start, and only this thread may tell the collector of them.
+    if (const auto thread = requireRubyThread(); !thread)
+        return std::unexpected(thread.error());
     return std::make_unique<RubyContext>(this, script);
 }

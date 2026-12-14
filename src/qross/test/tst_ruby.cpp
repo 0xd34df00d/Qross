@@ -594,6 +594,41 @@ end
         QCOMPARE(script->functionNames(), QStringList { QStringLiteral("answer") });
     }
 
+    void startsNoScriptOnOtherThreads()
+    {
+        // Ruby belongs to the thread that asks for it first.
+        QVERIFY(m_manager->interpreter(QStringLiteral("ruby")));
+        Qross::Script script(*m_manager, { .source = Qross::Code { "def answer = 42" }, .interpreter = QStringLiteral("ruby") });
+        std::expected<void, Qross::Error> result;
+        std::thread([&] { result = script.run(); }).join();
+        QVERIFY(!result);
+        QVERIFY2(result.error().message.contains(QStringLiteral("thread")), qPrintable(result.error().message));
+        // A context holds Ruby values, which only the Ruby thread may tell the collector of.
+        QVERIFY(!script.context());
+
+        QVERIFY2(script.run(), describe(script).constData());
+        QCOMPARE(script.call(QStringLiteral("answer"))->toInt(), 42);
+    }
+
+    void keepsObjectsDroppedOnOtherThreads()
+    {
+        const auto script = run(R"rb(
+require 'weakref'
+
+kept = Object.new
+@reference = WeakRef.new(kept)
+Global.keep(kept)
+kept = nil
+)rb");
+        QVERIFY2(!script->error(), describe(*script).constData());
+        std::thread([this] { m_global.forget(); }).join();
+        // Only the Ruby thread may take the object off the collector's list, and it has not been by yet.
+        QCOMPARE(script->evaluate("GC.start; @reference.weakref_alive?")->toBool(), true);
+        QVERIFY(script->evaluate("Global.keep(Object.new); GC.start"));
+        m_global.forget();
+        QCOMPARE(script->evaluate("1 + 1")->toInt(), 2);
+    }
+
     void reportsConversionFailures()
     {
         const auto script = run(R"rb(

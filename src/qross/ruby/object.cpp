@@ -17,14 +17,6 @@ RubyObject::RubyObject(VALUE value)
     : m_value(value)
     , m_context(RubyContext::current())
 {
-    rb_gc_register_address(&m_value);
-}
-
-RubyObject::~RubyObject()
-{
-    // Once Ruby is gone, so is its list of addresses.
-    if (rubyRunning())
-        rb_gc_unregister_address(&m_value);
 }
 
 std::expected<QVariant, Error> RubyObject::callMethod(const QString& name, const QVariantList& args)

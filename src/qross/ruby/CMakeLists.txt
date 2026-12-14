@@ -1,4 +1,6 @@
 add_library(qrossruby${SHLIB_SUFFIX} MODULE
+    anchor.cpp
+    anchor.h
     interpreter.cpp
     interpreter.h
     context.cpp

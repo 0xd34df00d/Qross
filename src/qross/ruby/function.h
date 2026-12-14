@@ -10,7 +10,7 @@
 #include <QtCore/QList>
 #include <QtCore/QPointer>
 #include "../core/metafunction.h"
-#include "rubyapi.h"
+#include "anchor.h"
 
 namespace Qross
 {
@@ -26,7 +26,7 @@ namespace Qross
      */
     class RubyFunction : public MetaFunction
     {
-        VALUE m_callable;
+        Anchor m_callable;
         QPointer<RubyContext> m_owner;
     public:
         /// \p owner may be null for a relay that belongs to no context.

@@ -9,7 +9,7 @@
 
 #include <QtCore/QPointer>
 #include "../core/object.h"
-#include "rubyapi.h"
+#include "anchor.h"
 
 namespace Qross
 {
@@ -18,12 +18,11 @@ namespace Qross
     /// A Ruby object handed to C++ as an \a Object::Ptr; its methods run with the context that made it current.
     class RubyObject : public Object
     {
-        VALUE m_value;
+        Anchor m_value;
         QPointer<RubyContext> m_context;
     public:
         /// Keeps \p value alive for as long as it lives itself.
         explicit RubyObject(VALUE value);
-        ~RubyObject() override;
 
         VALUE value() const { return m_value; }
 

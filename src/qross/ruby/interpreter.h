@@ -24,6 +24,20 @@ namespace Qross
     /// Succeeds on the thread Ruby runs on; elsewhere says why Ruby cannot be used.
     std::expected<void, Error> requireRubyThread();
 
+    /// Where Ruby's garbage collector is, as seen from the current thread.
+    enum class Collector
+    {
+        /// Ruby is down, and with it the list of the values to keep.
+        Gone,
+        /// This is the Ruby thread, the only one that may talk to the collector.
+        Here,
+        /// Ruby runs on another thread.
+        Elsewhere
+    };
+
+    /// \return where the collector is. It outlasts rubyRunning(): the exit hooks of the scripts run with it.
+    Collector collector();
+
     /**
      * The error \p exception stands for: "Class: message" as the message,
      * Ruby's full report as the trace, and the line the report names.
@@ -46,7 +60,8 @@ namespace Qross
      * Ruby runs on one thread only, the one that created the interpreter.
      * Scripts and callbacks on other threads are refused rather than run;
      * signals emitted elsewhere reach their Ruby handlers through the event
-     * loop of that thread.
+     * loop of that thread. What C++ holds of Ruby can be let go of on any
+     * thread: the Ruby thread tells the collector later.
      */
     class RubyInterpreter : public Interpreter
     {
