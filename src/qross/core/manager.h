@@ -34,22 +34,31 @@ namespace Qross
     class InterpreterInfo;
 
     /**
-     * The Manager class is a singleton that provides the main entry
-     * point to deal with the Qross Scripting Framework.
+     * The entry point of Qross: it finds the interpreters, publishes the
+     * objects every script sees and holds the handlers of custom types.
      *
-     * Use \a Interpreter to just work with some implementated
-     * interpreter like python or ruby. While \a Script implements
-     * a flexible abstract container to deal with single script files.
+     * The application creates the Manager, passes it to each \a Script and
+     * destroys it, though not from within a running script. The destructor
+     * shuts the interpreters down, which runs the exit hooks of the scripts
+     * and flushes their output. It should therefore run before main()
+     * returns, while the objects the scripts use are alive: during static
+     * destruction, statics of Qt and of the application that the hooks rely
+     * on may be gone already. A hook that comes back through one of those
+     * objects finds the handlers in place but no interpreter to start a
+     * script with. A script that outlives its Manager reports an error when
+     * used.
+     *
+     * Managers can exist side by side, each with its own objects and
+     * handlers. Python and Ruby serve one of them at a time and do not
+     * start again in the process once that one is gone; JavaScript has no
+     * such limit.
      */
     class QROSSCORE_EXPORT Manager : public QObject
     {
         Q_OBJECT
     public:
-        /**
-         * Return the Manager instance. Always use this
-         * function to access the Manager singleton.
-         */
-        static Manager& self();
+        explicit Manager(QObject* parent = nullptr);
+        ~Manager() override;
 
         /// The names of the interpreters whose plugins were found, sorted.
         Q_INVOKABLE QStringList interpreters() const;
@@ -118,25 +127,11 @@ namespace Qross
          * \return whether \p typeName has a handler assigned or not.
          */
         bool hasHandlerAssigned(const QByteArray& typeName) const;
-
-        /// Deletes the interpreters and the handlers before static destruction does it in an unknown order.
-        void finalize();
     private:
         /// \internal d-pointer class.
         class Private;
         /// \internal d-pointer instance.
         Private* const d;
-    public:
-        /**
-         * The constructor. Use \a self() to access the Manager
-         * singleton instance and don't call this direct.
-         */
-        explicit Manager();
-
-        /**
-         * Destructor.
-         */
-        virtual ~Manager();
     };
 
 }

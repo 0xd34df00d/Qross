@@ -17,18 +17,19 @@ using namespace Qross;
 
 namespace
 {
-    Config resolve(Config config)
+    Config resolve(const Manager& manager, Config config)
     {
         const auto* const file = std::get_if<File>(&config.source);
         if (file && config.interpreter.isEmpty())
-            config.interpreter = Manager::self().interpreterNameForFile(file->path);
+            config.interpreter = manager.interpreterNameForFile(file->path);
         return config;
     }
 }
 
-Script::Script(Config config, QObject* parent)
+Script::Script(Manager& manager, Config config, QObject* parent)
     : QObject(parent)
-    , m_config(resolve(std::move(config)))
+    , m_manager(&manager)
+    , m_config(resolve(manager, std::move(config)))
 {
     setObjectName(name());
     if (const auto* const code = std::get_if<Code>(&m_config.source))
@@ -38,6 +39,11 @@ Script::Script(Config config, QObject* parent)
 }
 
 Script::~Script() = default;
+
+Manager* Script::manager() const
+{
+    return m_manager;
+}
 
 const Config& Script::config() const
 {
@@ -56,7 +62,9 @@ void Script::removeObject(const QString& name)
 
 QList<Published> Script::publishedObjects() const
 {
-    QList<Published> result = Manager::self().publishedObjects();
+    QList<Published> result;
+    if (m_manager)
+        result = m_manager->publishedObjects();
     for (const Published& own : m_objects.live())
     {
         result.removeIf([&own](const Published& published) { return published.name == own.name; });
@@ -69,7 +77,7 @@ QVariant Script::option(const QString& name, const QVariant& fallback) const
 {
     if (const auto it = m_config.options.constFind(name); it != m_config.options.constEnd())
         return *it;
-    const InterpreterInfo* const info = Manager::self().interpreterInfo(m_config.interpreter);
+    const InterpreterInfo* const info = m_manager ? m_manager->interpreterInfo(m_config.interpreter) : nullptr;
     return info ? info->optionValue(name, fallback) : fallback;
 }
 
@@ -86,10 +94,12 @@ std::unexpected<Error> Script::fail(Error error)
 
 std::expected<Context*, Error> Script::ensureContext()
 {
+    if (!m_manager)
+        return std::unexpected(Error { QStringLiteral("The Manager of this script is gone") });
     if (m_context)
         return m_context.get();
 
-    InterpreterInfo* const info = Manager::self().interpreterInfo(m_config.interpreter);
+    InterpreterInfo* const info = m_manager->interpreterInfo(m_config.interpreter);
     if (!info)
         return std::unexpected(Error { QStringLiteral("No such interpreter \"%1\"").arg(m_config.interpreter) });
     for (const QString& name : m_config.options.keys())
@@ -166,7 +176,7 @@ void Script::reset()
 
 Context* Script::context() const
 {
-    return m_context.get();
+    return m_manager ? m_context.get() : nullptr;
 }
 
 QString Script::name() const

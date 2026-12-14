@@ -22,7 +22,7 @@ namespace
         ScriptError = 5,
     };
 
-    int runScript(const QString& path)
+    int runScript(Qross::Manager& manager, const QString& path)
     {
         if (!QFileInfo::exists(path))
         {
@@ -30,11 +30,11 @@ namespace
             return NoSuchFile;
         }
 
-        Qross::Script script({ .source = Qross::File { path } });
+        Qross::Script script(manager, { .source = Qross::File { path } });
         if (script.interpreter().isEmpty())
         {
             std::cerr << "No interpreter for " << qPrintable(path) << "; available: "
-                      << qPrintable(Qross::Manager::self().interpreters().join(QStringLiteral(", "))) << std::endl;
+                      << qPrintable(manager.interpreters().join(QStringLiteral(", "))) << std::endl;
             return NoInterpreter;
         }
 
@@ -56,8 +56,9 @@ int main(int argc, char** argv)
     }
 
     QCoreApplication app(argc, argv);
+    Qross::Manager manager;
     for (int i = 1; i < argc; ++i)
-        if (const int status = runScript(QString::fromLocal8Bit(argv[i])); status != Ok)
+        if (const int status = runScript(manager, QString::fromLocal8Bit(argv[i])); status != Ok)
             return status;
     return Ok;
 }

@@ -51,13 +51,14 @@ class tst_JavaScript : public QObject
     Q_OBJECT
 
     Host m_global;
+    Qross::Manager m_manager;
 
-    static std::unique_ptr<Qross::Script> run(const QByteArray& code, QObject* local = nullptr, Qross::ObjectOptions options = {})
+    std::unique_ptr<Qross::Script> run(const QByteArray& code, QObject* local = nullptr, Qross::ObjectOptions options = {})
     {
         Qross::Config config { .source = Qross::Code { code, QStringLiteral("tst") }, .interpreter = QStringLiteral("javascript") };
         if (local)
             config.objects << Qross::Published { local, QStringLiteral("Local"), options };
-        auto script = std::make_unique<Qross::Script>(std::move(config));
+        auto script = std::make_unique<Qross::Script>(m_manager, std::move(config));
         (void)script->run();
         return script;
     }
@@ -70,17 +71,16 @@ private Q_SLOTS:
     void initTestCase()
     {
         m_global.setObjectName(QStringLiteral("Global"));
-        Qross::Manager::self().addObject(&m_global);
+        m_manager.addObject(&m_global);
     }
 
     void loads()
     {
-        Qross::Manager& manager = Qross::Manager::self();
-        QVERIFY(manager.interpreters().contains(QStringLiteral("javascript")));
-        QVERIFY(!manager.interpreters().contains(QStringLiteral("qtscript")));
-        QCOMPARE(manager.interpreterNameForFile(QStringLiteral("dir/test.js")), QStringLiteral("javascript"));
-        QCOMPARE(manager.interpreterNameForFile(QStringLiteral("test.es")), QStringLiteral("javascript"));
-        QVERIFY(manager.interpreter(QStringLiteral("javascript")));
+        QVERIFY(m_manager.interpreters().contains(QStringLiteral("javascript")));
+        QVERIFY(!m_manager.interpreters().contains(QStringLiteral("qtscript")));
+        QCOMPARE(m_manager.interpreterNameForFile(QStringLiteral("dir/test.js")), QStringLiteral("javascript"));
+        QCOMPARE(m_manager.interpreterNameForFile(QStringLiteral("test.es")), QStringLiteral("javascript"));
+        QVERIFY(m_manager.interpreter(QStringLiteral("javascript")));
     }
 
     void importsQtQml()
@@ -89,7 +89,7 @@ private Q_SLOTS:
         // for the whole process.
         Host local;
         {
-            Qross::Script plain({ .source = Qross::Code { "var row = Local.model().index(1, 0).row;", QStringLiteral("plain") }, .interpreter = QStringLiteral("javascript"), .options = { { QStringLiteral("qml"), false } }, .objects = { { &local, QStringLiteral("Local") } } });
+            Qross::Script plain(m_manager, { .source = Qross::Code { "var row = Local.model().index(1, 0).row;", QStringLiteral("plain") }, .interpreter = QStringLiteral("javascript"), .options = { { QStringLiteral("qml"), false } }, .objects = { { &local, QStringLiteral("Local") } } });
             QVERIFY(plain.run());
             QVERIFY(!plain.evaluate("row")->isValid());
         }
@@ -102,18 +102,17 @@ private Q_SLOTS:
 
     void acceptsTheOldName()
     {
-        Qross::Manager& manager = Qross::Manager::self();
-        QVERIFY(manager.hasInterpreter(QStringLiteral("qtscript")));
-        QCOMPARE(manager.interpreter(QStringLiteral("qtscript")), manager.interpreter(QStringLiteral("javascript")));
+        QVERIFY(m_manager.hasInterpreter(QStringLiteral("qtscript")));
+        QCOMPARE(m_manager.interpreter(QStringLiteral("qtscript")), m_manager.interpreter(QStringLiteral("javascript")));
 
-        Qross::Script old({ .source = Qross::Code { "var answer = 42;", QStringLiteral("old") }, .interpreter = QStringLiteral("qtscript") });
+        Qross::Script old(m_manager, { .source = Qross::Code { "var answer = 42;", QStringLiteral("old") }, .interpreter = QStringLiteral("qtscript") });
         QVERIFY(old.run());
         QCOMPARE(old.evaluate("answer")->toInt(), 42);
     }
 
     void rejectsUnknownOptions()
     {
-        Qross::Script script({ .source = Qross::Code { "1" }, .interpreter = QStringLiteral("javascript"), .options = { { QStringLiteral("nope"), 1 } } });
+        Qross::Script script(m_manager, { .source = Qross::Code { "1" }, .interpreter = QStringLiteral("javascript"), .options = { { QStringLiteral("nope"), 1 } } });
         const auto result = script.run();
         QVERIFY(!result);
         QVERIFY(result.error().message.contains(QStringLiteral("nope")));
@@ -339,12 +338,12 @@ private Q_SLOTS:
     void connectsSignalsOfManagerObjects()
     {
         Host shared;
-        Qross::Manager::self().addObject(&shared, QStringLiteral("Shared"), Qross::AutoConnectSignals);
+        m_manager.addObject(&shared, QStringLiteral("Shared"), Qross::AutoConnectSignals);
         const auto script = run(R"js(
             var got = null;
             function fired(n) { got = n; }
         )js");
-        Qross::Manager::self().removeObject(QStringLiteral("Shared"));
+        m_manager.removeObject(QStringLiteral("Shared"));
         QVERIFY2(!script->error(), describe(*script).constData());
         Q_EMIT shared.fired(5);
         QCOMPARE(script->evaluate("got")->toInt(), 5);
@@ -456,6 +455,48 @@ private Q_SLOTS:
         auto* const jsEngine = qobject_cast<QJSEngine*>(engine);
         QVERIFY(jsEngine);
         QCOMPARE(jsEngine->evaluate(QStringLiteral("answer")).toInt(), 42);
+    }
+
+    void servesSeveralManagers()
+    {
+        Qross::Manager other;
+        Host elsewhere;
+        other.addObject(&elsewhere, QStringLiteral("Elsewhere"));
+        const QByteArray code = "var seen = [typeof Global, typeof Elsewhere]; function answer() { return seen; }";
+
+        Qross::Script there(other, { .source = Qross::Code { code }, .interpreter = QStringLiteral("javascript") });
+        QVERIFY2(there.run(), describe(there).constData());
+        const auto here = run(code);
+        QVERIFY2(!here->error(), describe(*here).constData());
+        QCOMPARE(there.call(QStringLiteral("answer"))->toStringList(), QStringList({ QStringLiteral("undefined"), QStringLiteral("object") }));
+        QCOMPARE(here->call(QStringLiteral("answer"))->toStringList(), QStringList({ QStringLiteral("object"), QStringLiteral("undefined") }));
+    }
+
+    void outlivesItsManager()
+    {
+        auto manager = std::make_unique<Qross::Manager>();
+        Host local;
+        Qross::Script script(*manager, { .source = Qross::Code { "Local.keep({ answer: function() { return 42; } }); function answer() { return 42; }" }, .interpreter = QStringLiteral("javascript"), .objects = { { &local, QStringLiteral("Local") } } });
+        QVERIFY2(script.run(), describe(script).constData());
+        QCOMPARE(script.call(QStringLiteral("answer"))->toInt(), 42);
+        QVERIFY(script.context());
+
+        manager.reset();
+        QVERIFY(!script.manager());
+        QVERIFY(!script.context());
+        const QString gone = QStringLiteral("The Manager of this script is gone");
+        const auto call = script.call(QStringLiteral("answer"));
+        QVERIFY(!call);
+        QCOMPARE(call.error().message, gone);
+        const auto rerun = script.run();
+        QVERIFY(!rerun);
+        QCOMPARE(rerun.error().message, gone);
+        QVERIFY(script.functionNames().isEmpty());
+
+        // The engine belongs to the script, so what it handed out lasts until the script lets go of it.
+        QCOMPARE(local.kept()->callMethod(QStringLiteral("answer"))->toInt(), 42);
+        script.reset();
+        QVERIFY(!local.kept()->callMethod(QStringLiteral("answer")));
     }
 };
 

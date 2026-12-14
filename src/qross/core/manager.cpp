@@ -20,6 +20,7 @@
 #include "manager.h"
 #include "interpreter.h"
 
+#include <utility>
 #include <QtCore/QObject>
 #include <QtCore/QArgument>
 #include <QtCore/QRegularExpression>
@@ -53,13 +54,6 @@ namespace Qross
         PublishedObjects objects;
     };
 
-}
-
-Q_GLOBAL_STATIC(Manager, _self)
-
-Manager& Manager::self()
-{
-    return *_self();
 }
 
 namespace
@@ -110,8 +104,8 @@ namespace
     }
 }
 
-Manager::Manager()
-    : QObject()
+Manager::Manager(QObject* parent)
+    : QObject(parent)
     , d(new Private())
 {
     setObjectName("Qross");
@@ -167,7 +161,12 @@ Manager::Manager()
 
 Manager::~Manager()
 {
-    finalize();
+    // Out of the lookup first: an exit hook that asks for an interpreter finds none instead of a dying one.
+    const QHash<QString, InterpreterInfo*> infos = std::exchange(d->interpreterinfos, {});
+    for (const QString& name : std::as_const(d->interpreters))
+        delete infos.value(name);
+    // After the interpreters, so that their exit hooks convert as the scripts did.
+    qDeleteAll(d->wrappers);
     delete d;
 }
 
@@ -206,15 +205,6 @@ Interpreter* Manager::interpreter(const QString& name) const
         return nullptr;
     }
     return info->interpreter();
-}
-
-void Manager::finalize()
-{
-    qDeleteAll(d->wrappers);
-    d->wrappers.clear();
-
-    qDeleteAll(d->interpreterinfos);
-    d->interpreterinfos.clear();
 }
 
 QStringList Manager::interpreters() const

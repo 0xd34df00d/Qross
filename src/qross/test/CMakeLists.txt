@@ -1,6 +1,11 @@
 add_executable(qrosstest testobject.cpp testobject.h main.cpp)
 target_link_libraries(qrosstest PRIVATE Qross::Core Qt6::Widgets)
 
+# Leaves its Manager to static destruction; the console runner destroys its
+# own in main().
+add_executable(qrossstatic staticmanager.cpp)
+target_link_libraries(qrossstatic PRIVATE Qross::Core)
+
 add_executable(tst_metafunction tst_metafunction.cpp)
 target_link_libraries(tst_metafunction PRIVATE Qross::Core Qt6::Test)
 add_test(NAME metafunction COMMAND tst_metafunction)
@@ -29,7 +34,8 @@ if(QROSS_WITH_PYTHON)
     qross_set_test_environment(python)
 
     qross_add_script_test(python_unittest ${CMAKE_CURRENT_SOURCE_DIR}/unittest.py)
-    qross_add_exit_test(python_exit_hook ${CMAKE_CURRENT_SOURCE_DIR}/exithook.py "exit hook sees [a-z, ]*python")
+    qross_add_exit_test(python_exit_hook qross${SHLIB_SUFFIX} ${CMAKE_CURRENT_SOURCE_DIR}/exithook.py "exit hook sees [a-z, ]*python")
+    qross_add_exit_test(python_exit_hook_with_static_manager qrossstatic ${CMAKE_CURRENT_SOURCE_DIR}/exithook.py "exit hook sees [a-z, ]*python")
 endif()
 
 if(QROSS_WITH_RUBY)
@@ -39,5 +45,6 @@ if(QROSS_WITH_RUBY)
     qross_set_test_environment(ruby)
 
     qross_add_script_test(ruby_unittest ${CMAKE_CURRENT_SOURCE_DIR}/unittest.rb)
-    qross_add_exit_test(ruby_exit_hook ${CMAKE_CURRENT_SOURCE_DIR}/exithook.rb "exit hook sees [a-z, ]*ruby")
+    qross_add_exit_test(ruby_exit_hook qross${SHLIB_SUFFIX} ${CMAKE_CURRENT_SOURCE_DIR}/exithook.rb "exit hook sees [a-z, ]*ruby")
+    qross_add_exit_test(ruby_exit_hook_with_static_manager qrossstatic ${CMAKE_CURRENT_SOURCE_DIR}/exithook.rb "exit hook sees [a-z, ]*ruby")
 endif()

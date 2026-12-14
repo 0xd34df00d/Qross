@@ -64,8 +64,9 @@ namespace Qross
      *     r.setValue( (QObject*)w );
      *     return r;
      * }
-     * // and somewhere else we finally register our function.
-     * Qross::Manager::self().registerMetaTypeHandler("TestObject*", TestObjectHandler);
+     * // and somewhere else we finally register our function
+     * // with the Manager of the application.
+     * manager.registerMetaTypeHandler("TestObject*", TestObjectHandler);
      * \endcode
      *
      * \since 4.2

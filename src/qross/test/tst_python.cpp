@@ -7,6 +7,8 @@
 #include <qross/core/object.h>
 #include <qross/core/script.h>
 #include <qross/core/wrapperinterface.h>
+#include <functional>
+#include <optional>
 #include <thread>
 #include <QtCore/QCoreApplication>
 #include <QtCore/QPointer>
@@ -18,6 +20,12 @@ struct ReentrantArgument
     Qross::Script* script;
 };
 Q_DECLARE_METATYPE(ReentrantArgument)
+
+struct Token
+{
+    int number;
+};
+Q_DECLARE_METATYPE(Token)
 
 // Never defined, so that the metatype system does not know Opaque*.
 struct Opaque;
@@ -38,6 +46,7 @@ class Host : public QObject
 
     Qross::Object::Ptr m_kept;
     QVariantList m_seen;
+    std::function<QVariant()> m_task;
     int m_opaqueCalls = 0;
     QStringList m_names { QStringLiteral("alpha"), QStringLiteral("beta") };
     QStringListModel m_model { QStringList({ QStringLiteral("alpha"), QStringLiteral("beta") }), this };
@@ -52,6 +61,7 @@ public:
     Qross::Object::Ptr kept() const { return m_kept; }
     void forget() { m_kept.reset(); }
     QVariantList seen() const { return m_seen; }
+    void setTask(std::function<QVariant()> task) { m_task = std::move(task); }
     int opaqueCalls() const { return m_opaqueCalls; }
     QStringList names() const { return m_names; }
     void setNames(const QStringList& names) { m_names = names; }
@@ -62,6 +72,8 @@ Q_SIGNALS:
 public Q_SLOTS:
     QObject* self() { return this; }
     void see(const QVariant& value) { m_seen << value; }
+    QVariant perform() { return m_task ? m_task() : QVariant(); }
+    Token token() { return { 7 }; }
     QAbstractItemModel* model() { return &m_model; }
     void keep(Qross::Object::Ptr object) { m_kept = object; }
     bool isNull(Qross::Object::Ptr object) { return object.isNull(); }
@@ -82,13 +94,14 @@ class tst_Python : public QObject
     Q_OBJECT
 
     Host m_global;
+    std::optional<Qross::Manager> m_manager { std::in_place };
 
-    static std::unique_ptr<Qross::Script> run(const QByteArray& code, QObject* local = nullptr, Qross::ObjectOptions options = {})
+    std::unique_ptr<Qross::Script> run(const QByteArray& code, QObject* local = nullptr, Qross::ObjectOptions options = {})
     {
         Qross::Config config { .source = Qross::Code { code, QStringLiteral("tst") }, .interpreter = QStringLiteral("python") };
         if (local)
             config.objects << Qross::Published { local, QStringLiteral("Local"), options };
-        auto script = std::make_unique<Qross::Script>(std::move(config));
+        auto script = std::make_unique<Qross::Script>(*m_manager, std::move(config));
         (void)script->run();
         return script;
     }
@@ -101,15 +114,14 @@ private Q_SLOTS:
     void initTestCase()
     {
         m_global.setObjectName(QStringLiteral("Global"));
-        Qross::Manager::self().addObject(&m_global);
+        m_manager->addObject(&m_global);
     }
 
     void loads()
     {
-        Qross::Manager& manager = Qross::Manager::self();
-        QVERIFY(manager.interpreters().contains(QStringLiteral("python")));
-        QCOMPARE(manager.interpreterNameForFile(QStringLiteral("dir/test.py")), QStringLiteral("python"));
-        QVERIFY(manager.interpreter(QStringLiteral("python")));
+        QVERIFY(m_manager->interpreters().contains(QStringLiteral("python")));
+        QCOMPARE(m_manager->interpreterNameForFile(QStringLiteral("dir/test.py")), QStringLiteral("python"));
+        QVERIFY(m_manager->interpreter(QStringLiteral("python")));
     }
 
     void reportsSyntaxErrors()
@@ -248,7 +260,7 @@ def fired(n):
     void connectsSignalsOfManagerObjects()
     {
         Host shared;
-        Qross::Manager::self().addObject(&shared, QStringLiteral("Shared"), Qross::AutoConnectSignals);
+        m_manager->addObject(&shared, QStringLiteral("Shared"), Qross::AutoConnectSignals);
         const auto script = run(R"py(
 got = None
 
@@ -256,7 +268,7 @@ def fired(n):
     global got
     got = n
 )py");
-        Qross::Manager::self().removeObject(QStringLiteral("Shared"));
+        m_manager->removeObject(QStringLiteral("Shared"));
         QVERIFY2(!script->error(), describe(*script).constData());
         Q_EMIT shared.fired(5);
         QCOMPARE(script->evaluate("got")->toInt(), 5);
@@ -546,7 +558,7 @@ checks.extend([times == {}, sorted(converted_times) == ['first', 'second'],
 
     void keepsFunctionsDuringArgumentConversion()
     {
-        Qross::Manager::self().registerMetaTypeHandler(QMetaType::fromType<ReentrantArgument>().name(), +[](void* pointer) -> QVariant {
+        m_manager->registerMetaTypeHandler(QMetaType::fromType<ReentrantArgument>().name(), [](void* pointer) -> QVariant {
             const auto* const argument = static_cast<ReentrantArgument*>(pointer);
             return argument->script->evaluate("del target") ? QVariant(42) : QVariant();
         });
@@ -669,6 +681,73 @@ def name():
         const auto failed = script->call(QStringLiteral("name"));
         QVERIFY(!failed);
         QVERIFY(failed.error().message.startsWith(QStringLiteral("RuntimeError")));
+    }
+
+    void servesOneManager()
+    {
+        Host local;
+        const auto script = run(R"py(
+got = []
+Local.fired.connect(got.append)
+)py",
+            &local);
+        QVERIFY2(!script->error(), describe(*script).constData());
+        {
+            Qross::Manager second;
+            QVERIFY(second.interpreters().contains(QStringLiteral("python")));
+            Qross::Script refused(second, { .source = Qross::Code { "1" }, .interpreter = QStringLiteral("python") });
+            const auto result = refused.run();
+            QVERIFY(!result);
+            QCOMPARE(result.error().message, QStringLiteral("Python already serves another Manager"));
+        }
+        Q_EMIT local.fired(3);
+        QCOMPARE(script->evaluate("got")->toList(), QVariantList({ 3 }));
+    }
+
+    // Python does not start again, so this test stays the last one.
+    void stopsWithItsManager()
+    {
+        const auto refusal = [](Qross::Manager& manager) {
+            Qross::Script script(manager, { .source = Qross::Code { "1" }, .interpreter = QStringLiteral("python") });
+            const auto result = script.run();
+            return result ? QString() : result.error().message;
+        };
+        Host local;
+        Qross::Manager* const manager = &*m_manager;
+        manager->registerMetaTypeHandler(QMetaType::fromType<Token>().name(), [](void* token) -> QVariant { return static_cast<const Token*>(token)->number; });
+        local.setTask([&] { return refusal(*manager); });
+        const auto script = run(R"py(
+import atexit
+
+got = []
+Local.fired.connect(got.append)
+
+def leave():
+    Local.see(Local.token())
+    Local.see(Local.perform())
+
+atexit.register(leave)
+)py",
+            &local);
+        QVERIFY2(!script->error(), describe(*script).constData());
+        QCOMPARE(local.listeners(), 1);
+        Qross::Manager other;
+        QCOMPARE(refusal(other), QStringLiteral("Python already serves another Manager"));
+
+        m_manager.reset();
+        // The exit hook ran inside the destructor, with the handlers in place and no interpreter to start.
+        QCOMPARE(local.seen(), QVariantList({ 7, QStringLiteral("No such interpreter \"python\"") }));
+        QCOMPARE(local.listeners(), 0);
+        Q_EMIT local.fired(1);
+        QVERIFY(!script->manager());
+        const auto result = script->evaluate("got");
+        QVERIFY(!result);
+        QCOMPARE(result.error().message, QStringLiteral("The Manager of this script is gone"));
+
+        const QString ended = QStringLiteral("Python cannot start again in this process");
+        QCOMPARE(refusal(other), ended);
+        Qross::Manager later;
+        QCOMPARE(refusal(later), ended);
     }
 };
 

@@ -43,13 +43,13 @@
 
 QApplication* app = 0;
 
-int runScriptFile(const QString& scriptfile)
+int runScriptFile(Qross::Manager& manager, const QString& scriptfile)
 {
-    Qross::Script script({ .source = Qross::File { scriptfile } });
+    Qross::Script script(manager, { .source = Qross::File { scriptfile } });
     if (script.interpreter().isEmpty())
     {
         std::cerr << "No interpreter for scriptfile: " << scriptfile.toLatin1().data() << std::endl;
-        std::cerr << "Available interpreters: " << Qross::Manager::self().interpreters().join(", ").toLatin1().data() << std::endl;
+        std::cerr << "Available interpreters: " << manager.interpreters().join(", ").toLatin1().data() << std::endl;
         return ERROR_NOINTERPRETER;
     }
 
@@ -98,19 +98,21 @@ int main(int argc, char** argv)
     app = new QApplication(argc, argv);
     TestObject* testobj1 = new TestObject(0, "TestObject1");
     TestObject* testobj2 = new TestObject(0, "TestObject2");
-    Qross::Manager::self().addObject(testobj1);
-    Qross::Manager::self().addObject(testobj2);
+    Qross::Manager* manager = new Qross::Manager();
+    manager->addObject(testobj1);
+    manager->addObject(testobj2);
 
-    Qross::Manager::self().registerMetaTypeHandler("OtherObject*", OtherObjectHandler);
+    manager->registerMetaTypeHandler("OtherObject*", OtherObjectHandler);
 
     for (const QString& file : scriptfiles)
     {
-        result = runScriptFile(file);
+        result = runScriptFile(*manager, file);
         if (result != ERROR_OK)
             break;
     }
 
     // finish
+    delete manager;
     delete testobj1;
     delete testobj2;
     delete app;

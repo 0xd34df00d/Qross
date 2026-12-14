@@ -16,14 +16,14 @@ function(qross_add_script_test name script)
     qross_set_test_environment(${name})
 endfunction()
 
-# Runs SCRIPT through the console runner, which never finalizes the Manager,
-# so the interpreters shut down during static destruction. The test passes
-# when the runner survives and its output matches EXPECTED.
-function(qross_add_exit_test name script expected)
+# Runs SCRIPT through RUNNER, whose Manager shuts the interpreters down as
+# it goes and so runs the exit hooks of the script. The test passes when the
+# runner survives them and its output matches EXPECTED.
+function(qross_add_exit_test name runner script expected)
     if(NOT BUILD_TESTING)
         return()
     endif()
-    add_test(NAME ${name} COMMAND qross${SHLIB_SUFFIX} ${script})
+    add_test(NAME ${name} COMMAND ${runner} ${script})
     qross_set_test_environment(${name})
     set_tests_properties(${name} PROPERTIES PASS_REGULAR_EXPRESSION "${expected}")
 endfunction()

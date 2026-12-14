@@ -3,12 +3,15 @@
  * SPDX-License-Identifier: LGPL-2.0-or-later
  **********************************************************************/
 
+#include <qross/core/context.h>
 #include <qross/core/manager.h>
 #include <qross/core/object.h>
 #include <qross/core/script.h>
 #include <qross/core/wrapperinterface.h>
 #include <csignal>
 #include <expected>
+#include <functional>
+#include <optional>
 #include <thread>
 #include <QtCore/QCoreApplication>
 #include <QtCore/QDate>
@@ -21,6 +24,12 @@
 #include <QtCore/QStringListModel>
 #include <QtCore/QTemporaryDir>
 #include <QtTest/QTest>
+
+struct Token
+{
+    int number;
+};
+Q_DECLARE_METATYPE(Token)
 
 // Never defined, so that the metatype system does not know Opaque*.
 struct Opaque;
@@ -40,6 +49,8 @@ class Host : public QObject
     Q_PROPERTY(int number MEMBER m_number)
 
     Qross::Object::Ptr m_kept;
+    QVariantList m_seen;
+    std::function<QVariant()> m_task;
     int m_number = 17;
     int m_opaqueCalls = 0;
     QStringListModel m_model { QStringList({ QStringLiteral("alpha"), QStringLiteral("beta") }), this };
@@ -53,6 +64,8 @@ public:
 
     Qross::Object::Ptr kept() const { return m_kept; }
     void forget() { m_kept.reset(); }
+    QVariantList seen() const { return m_seen; }
+    void setTask(std::function<QVariant()> task) { m_task = std::move(task); }
     int opaqueCalls() const { return m_opaqueCalls; }
     int listeners() const { return receivers(SIGNAL(fired(int))) + receivers(SIGNAL(named(QString))); }
 Q_SIGNALS:
@@ -60,6 +73,9 @@ Q_SIGNALS:
     void named(const QString& name);
 public Q_SLOTS:
     QObject* self() { return this; }
+    void see(const QVariant& value) { m_seen << value; }
+    QVariant perform() { return m_task ? m_task() : QVariant(); }
+    Token token() { return { 7 }; }
     QAbstractItemModel* model() { return &m_model; }
     void keep(Qross::Object::Ptr object) { m_kept = object; }
     bool isNull(Qross::Object::Ptr object) { return object.isNull(); }
@@ -87,14 +103,15 @@ class tst_Ruby : public QObject
     Q_OBJECT
 
     Host m_global;
+    std::optional<Qross::Manager> m_manager { std::in_place };
     struct sigaction m_termination = {};
 
-    static std::unique_ptr<Qross::Script> run(const QByteArray& code, QObject* local = nullptr, Qross::ObjectOptions options = {})
+    std::unique_ptr<Qross::Script> run(const QByteArray& code, QObject* local = nullptr, Qross::ObjectOptions options = {})
     {
         Qross::Config config { .source = Qross::Code { code, QStringLiteral("tst") }, .interpreter = QStringLiteral("ruby") };
         if (local)
             config.objects << Qross::Published { local, QStringLiteral("Local"), options };
-        auto script = std::make_unique<Qross::Script>(std::move(config));
+        auto script = std::make_unique<Qross::Script>(*m_manager, std::move(config));
         (void)script->run();
         return script;
     }
@@ -107,21 +124,20 @@ private Q_SLOTS:
     void initTestCase()
     {
         m_global.setObjectName(QStringLiteral("Global"));
-        Qross::Manager::self().addObject(&m_global);
+        m_manager->addObject(&m_global);
         sigaction(SIGTERM, nullptr, &m_termination);
     }
 
     void loads()
     {
-        Qross::Manager& manager = Qross::Manager::self();
-        QVERIFY(manager.interpreters().contains(QStringLiteral("ruby")));
-        QCOMPARE(manager.interpreterNameForFile(QStringLiteral("dir/test.rb")), QStringLiteral("ruby"));
-        QVERIFY(manager.interpreter(QStringLiteral("ruby")));
+        QVERIFY(m_manager->interpreters().contains(QStringLiteral("ruby")));
+        QCOMPARE(m_manager->interpreterNameForFile(QStringLiteral("dir/test.rb")), QStringLiteral("ruby"));
+        QVERIFY(m_manager->interpreter(QStringLiteral("ruby")));
     }
 
     void keepsSignalsWithTheApplication()
     {
-        QVERIFY(Qross::Manager::self().interpreter(QStringLiteral("ruby")));
+        QVERIFY(m_manager->interpreter(QStringLiteral("ruby")));
         struct sigaction termination = {};
         sigaction(SIGTERM, nullptr, &termination);
         QCOMPARE(reinterpret_cast<void*>(termination.sa_handler), reinterpret_cast<void*>(m_termination.sa_handler));
@@ -274,7 +290,7 @@ Global.keep(answer)
 )rb";
         Qross::Config config { .source = Qross::Code { code, QStringLiteral("tst") }, .interpreter = QStringLiteral("ruby") };
         config.objects << Qross::Published { &local, QStringLiteral("größe") } << Qross::Published { &local, QStringLiteral("Größe") };
-        Qross::Script script(std::move(config));
+        Qross::Script script(*m_manager, std::move(config));
         QVERIFY2(script.run(), describe(script).constData());
         const auto published = script.evaluate("[größe == Global, größe == Größe, Größe() == größe]");
         QVERIFY2(published, describe(script).constData());
@@ -316,7 +332,7 @@ end
     void connectsSignalsOfManagerObjects()
     {
         Host shared;
-        Qross::Manager::self().addObject(&shared, QStringLiteral("Shared"), Qross::AutoConnectSignals);
+        m_manager->addObject(&shared, QStringLiteral("Shared"), Qross::AutoConnectSignals);
         const auto script = run(R"rb(
 @got = nil
 
@@ -324,7 +340,7 @@ def fired(n)
   @got = n
 end
 )rb");
-        Qross::Manager::self().removeObject(QStringLiteral("Shared"));
+        m_manager->removeObject(QStringLiteral("Shared"));
         QVERIFY2(!script->error(), describe(*script).constData());
         Q_EMIT shared.fired(5);
         QCOMPARE(script->evaluate("@got")->toInt(), 5);
@@ -745,6 +761,27 @@ def name_of = Local.objectName
         QVERIFY(failed.error().message.startsWith(QStringLiteral("RuntimeError")));
     }
 
+    void servesOneManager()
+    {
+        Host local;
+        const auto script = run(R"rb(
+@got = []
+Local.connect(:fired) { |n| @got << n }
+)rb",
+            &local);
+        QVERIFY2(!script->error(), describe(*script).constData());
+        {
+            Qross::Manager second;
+            QVERIFY(second.interpreters().contains(QStringLiteral("ruby")));
+            Qross::Script refused(second, { .source = Qross::Code { "1" }, .interpreter = QStringLiteral("ruby") });
+            const auto result = refused.run();
+            QVERIFY(!result);
+            QCOMPARE(result.error().message, QStringLiteral("Ruby already serves another Manager"));
+        }
+        Q_EMIT local.fired(3);
+        QCOMPARE(script->evaluate("@got")->toList(), QVariantList({ 3 }));
+    }
+
     void reportsAFrozenLoadPath()
     {
         QTemporaryDir first;
@@ -758,18 +795,75 @@ def name_of = Local.objectName
         const QString after = second.filePath(QStringLiteral("after.rb"));
         QVERIFY(write(before) && write(after));
 
-        Qross::Script script(Qross::Config { .source = Qross::File { before }, .interpreter = QStringLiteral("ruby") });
+        Qross::Script script(*m_manager, { .source = Qross::File { before }, .interpreter = QStringLiteral("ruby") });
         QVERIFY2(script.run(), describe(script).constData());
         QCOMPARE(script.call(QStringLiteral("answer"))->toInt(), 42);
 
-        // Freezing $LOAD_PATH is for good, which is why this test runs last.
+        // Freezing $LOAD_PATH is for good, so the tests after this one run no files.
         QVERIFY(!run("$LOAD_PATH.freeze")->error());
-        Qross::Script frozen(Qross::Config { .source = Qross::File { after }, .interpreter = QStringLiteral("ruby") });
+        Qross::Script frozen(*m_manager, { .source = Qross::File { after }, .interpreter = QStringLiteral("ruby") });
         const auto result = frozen.run();
         QVERIFY(!result);
         QVERIFY2(result.error().message.contains(QStringLiteral("frozen")), qPrintable(result.error().message));
         QVERIFY(frozen.error());
         QVERIFY(!frozen.evaluate("1"));
+    }
+
+    // Ruby does not start again, so this test stays the last one.
+    void stopsWithItsManager()
+    {
+        const auto refusal = [](Qross::Manager& manager) {
+            Qross::Script script(manager, { .source = Qross::Code { "1" }, .interpreter = QStringLiteral("ruby") });
+            const auto result = script.run();
+            return result ? QString() : result.error().message;
+        };
+        Host local;
+        Qross::Manager* const manager = &*m_manager;
+        manager->registerMetaTypeHandler(QMetaType::fromType<Token>().name(), [](void* token) -> QVariant { return static_cast<const Token*>(token)->number; });
+        local.setTask([&] { return refusal(*manager); });
+        const auto script = run(R"rb(
+class Answer
+  def answer = 42
+end
+
+Local.keep(Answer.new)
+Local.connect(:fired) { |n| }
+at_exit do
+  Local.see(Local.token)
+  Local.see(Local.perform)
+end
+)rb",
+            &local);
+        QVERIFY2(!script->error(), describe(*script).constData());
+        QCOMPARE(local.listeners(), 1);
+        Qross::Context* const context = script->context();
+        QVERIFY(context);
+        Qross::Manager other;
+        QCOMPARE(refusal(other), QStringLiteral("Ruby already serves another Manager"));
+
+        m_manager.reset();
+        // The exit hook ran inside the destructor, with the handlers in place and no interpreter to start.
+        QCOMPARE(local.seen(), QVariantList({ 7, QStringLiteral("No such interpreter \"ruby\"") }));
+        QCOMPARE(local.listeners(), 0);
+        Q_EMIT local.fired(1);
+        QVERIFY(!script->manager());
+        const auto result = script->evaluate("1");
+        QVERIFY(!result);
+        QCOMPARE(result.error().message, QStringLiteral("The Manager of this script is gone"));
+
+        const QString stopped = QStringLiteral("Ruby is not running");
+        const auto evaluated = context->evaluate("1");
+        QVERIFY(!evaluated);
+        QCOMPARE(evaluated.error().message, stopped);
+        const auto called = local.kept()->callMethod(QStringLiteral("answer"));
+        QVERIFY(!called);
+        QCOMPARE(called.error().message, stopped);
+        QVERIFY(local.kept()->methodNames().isEmpty());
+
+        const QString ended = QStringLiteral("Ruby cannot start again in this process");
+        QCOMPARE(refusal(other), ended);
+        Qross::Manager later;
+        QCOMPARE(refusal(later), ended);
     }
 };
 

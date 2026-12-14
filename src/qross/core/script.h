@@ -11,6 +11,7 @@
 #include <memory>
 #include <optional>
 #include <QtCore/QObject>
+#include <QtCore/QPointer>
 #include <QtCore/QStringList>
 #include <QtCore/QVariant>
 #include "config.h"
@@ -20,12 +21,14 @@
 namespace Qross
 {
     class Context;
+    class Manager;
 
     /**
      * One script: its source, its interpreter, the objects it sees and the
      * state its runs leave behind.
      *
-     * A script is configured once, by its \a Config. run() executes the
+     * A script is made for a \a Manager, which provides the interpreter, and
+     * is configured once, by its \a Config. run() executes the
      * source afresh each time, reading a \a File again, and keeps the
      * resulting state, so that call() reaches the functions the script
      * defined and evaluate() runs code among them. Objects added with
@@ -38,20 +41,27 @@ namespace Qross
      * The context is created on the thread of the first run(), call(),
      * evaluate() or functionNames(); the backends say what they allow from
      * other threads.
+     *
+     * A script may outlive its Manager. From then on run(), call(),
+     * evaluate() and functionNames() fail and the state of the runs is out
+     * of reach.
      */
     class QROSSCORE_EXPORT Script : public QObject
     {
         Q_OBJECT
 
+        const QPointer<Manager> m_manager;
         const Config m_config;
         PublishedObjects m_objects;
         QByteArray m_code;
         std::unique_ptr<Context> m_context;
         std::optional<Error> m_error;
     public:
-        explicit Script(Config config, QObject* parent = nullptr);
+        Script(Manager& manager, Config config, QObject* parent = nullptr);
         ~Script() override;
 
+        /// The \a Manager the script was made for, or nullptr once that is gone.
+        Manager* manager() const;
         const Config& config() const;
 
         /// Makes \p object visible to the next run as \p name, or as its object name.
@@ -73,7 +83,7 @@ namespace Qross
 
         /// Drops the state of the runs so far; the next use starts afresh. Must not be called from within the running script.
         void reset();
-        /// The backend's state, or nullptr before the first use and after reset().
+        /// The backend's state, or nullptr before the first use, after reset() and once the \a Manager is gone.
         Context* context() const;
 
         /// The path of a \a File source, or the name of the \a Code.
