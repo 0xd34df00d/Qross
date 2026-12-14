@@ -41,6 +41,21 @@ namespace
             name = base + '_' + QByteArray::number(n);
         return name;
     }
+
+    /**
+     * Py_CompileString() for \p source. That takes a C string and so would
+     * compile what precedes the first NUL byte; such a source fails here
+     * with the SyntaxError Python itself has for it.
+     */
+    PyObject* compile(const QByteArray& source, const char* file, int start)
+    {
+        if (source.contains('\0'))
+        {
+            PyErr_SetString(PyExc_SyntaxError, "source code string cannot contain null bytes");
+            return nullptr;
+        }
+        return Py_CompileString(source.constData(), file, start);
+    }
 }
 
 PythonContext::PythonContext(Interpreter* interpreter, Script* script)
@@ -143,7 +158,7 @@ std::expected<void, Error> PythonContext::execute()
     PyObject* const dict = PyModule_GetDict(ensureModule());
 
     const QByteArray file = script()->name().toUtf8();
-    const Ref code(Py_CompileString(script()->code().constData(), file.constData(), Py_file_input));
+    const Ref code(compile(script()->code(), file.constData(), Py_file_input));
     const Ref result(code ? PyEval_EvalCode(code.get(), dict, dict) : nullptr);
     if (!result)
         return std::unexpected(takeException());
@@ -237,11 +252,11 @@ std::expected<QVariant, Error> PythonContext::evaluate(const QByteArray& code)
     PyObject* const dict = PyModule_GetDict(ensureModule());
 
     // An expression has a value; anything else runs as statements.
-    Ref compiled(Py_CompileString(code.constData(), "<evaluate>", Py_eval_input));
+    Ref compiled(compile(code, "<evaluate>", Py_eval_input));
     if (!compiled && PyErr_ExceptionMatches(PyExc_SyntaxError))
     {
         PyErr_Clear();
-        compiled = Ref(Py_CompileString(code.constData(), "<evaluate>", Py_file_input));
+        compiled = Ref(compile(code, "<evaluate>", Py_file_input));
     }
     const Ref result(compiled ? PyEval_EvalCode(compiled.get(), dict, dict) : nullptr);
     const auto value = result ? toVariant(result.get()) : std::nullopt;

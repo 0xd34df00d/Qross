@@ -196,6 +196,17 @@ private Q_SLOTS:
         QCOMPARE(script->error()->line, 2);
     }
 
+    void refusesSourceWithNulBytes()
+    {
+        const auto script = run(QByteArray("first = 1\0second = 2", 20));
+        QVERIFY(script->error());
+        QCOMPARE(script->error()->message, QStringLiteral("SyntaxError: source code string cannot contain null bytes"));
+        const auto evaluated = script->evaluate(QByteArray("1\0 + 1", 6));
+        QVERIFY(!evaluated);
+        QCOMPARE(evaluated.error().message, QStringLiteral("SyntaxError: source code string cannot contain null bytes"));
+        QCOMPARE(script->evaluate("1 + 1")->toInt(), 2);
+    }
+
     void reportsExceptions()
     {
         const auto script = run(R"py(
