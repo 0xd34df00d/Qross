@@ -30,12 +30,18 @@ namespace Qross
      */
     Error errorOf(VALUE exception);
 
+    /// The \a Manager whose interpreter Ruby serves, or nullptr while it serves none.
+    Manager* rubyManager();
+
     /**
      * Starts Ruby on first use and shuts it down with the interpreter, which
      * runs the at_exit blocks of the scripts and flushes their output. A host
-     * that runs Ruby already is left alone. Ruby cannot start twice in a
-     * process, so a second interpreter after the first one is gone reports
-     * an error.
+     * that runs Ruby already is left alone.
+     *
+     * The process has one Ruby, which serves one \a Manager at a time: while
+     * it does, the interpreter of another Manager reports an error from
+     * createContext(). So does every interpreter once the one that started
+     * Ruby is gone, since Ruby cannot start twice in a process.
      *
      * Ruby runs on one thread only, the one that created the interpreter.
      * Scripts and callbacks on other threads are refused rather than run;
@@ -51,5 +57,13 @@ namespace Qross
         ~RubyInterpreter() override;
 
         std::expected<std::unique_ptr<Context>, Error> createContext(Script* script) override;
+    private:
+        /**
+         * Makes this the interpreter Ruby serves, starting Ruby unless it is
+         * up already. Fails while Ruby serves another interpreter and once
+         * it was shut down.
+         */
+        std::expected<void, Error> claim();
+        void start();
     };
 }

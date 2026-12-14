@@ -17,6 +17,9 @@ using namespace Qross;
 
 namespace
 {
+    PythonInterpreter* serving = nullptr;
+    bool finalized = false;
+
     QString textOf(PyObject* object)
     {
         return object && PyUnicode_Check(object) ? toString(object) : QString();
@@ -26,9 +29,26 @@ namespace
 PythonInterpreter::PythonInterpreter(InterpreterInfo* info)
     : Interpreter(info)
 {
-    if (Py_IsInitialized())
-        return;
+    // A refusal is for createContext() to report, which claims again.
+    (void)claim();
+}
 
+std::expected<void, Error> PythonInterpreter::claim()
+{
+    if (serving == this)
+        return {};
+    if (serving)
+        return std::unexpected(Error { QStringLiteral("Python already serves another Manager") });
+    if (finalized)
+        return std::unexpected(Error { QStringLiteral("Python cannot start again in this process") });
+    serving = this;
+    if (!Py_IsInitialized())
+        start();
+    return {};
+}
+
+void PythonInterpreter::start()
+{
     PyConfig config;
     PyConfig_InitPythonConfig(&config);
     // Signals stay with the application.
@@ -47,17 +67,30 @@ PythonInterpreter::PythonInterpreter(InterpreterInfo* info)
 
 PythonInterpreter::~PythonInterpreter()
 {
-    PythonFunction::deleteAll();
-    if (!m_mainThread)
+    if (serving != this)
         return;
-    PyEval_RestoreThread(m_mainThread);
-    Py_FinalizeEx();
-    // An exit hook can connect again, and a relay left behind would call into what is gone.
     PythonFunction::deleteAll();
+    if (m_mainThread)
+    {
+        PyEval_RestoreThread(m_mainThread);
+        Py_FinalizeEx();
+        finalized = true;
+        // An exit hook can connect again, and a relay left behind would call into what is gone.
+        PythonFunction::deleteAll();
+    }
+    // Only now, so that the exit hooks still convert with the handlers of the Manager.
+    serving = nullptr;
+}
+
+Manager* Qross::pythonManager()
+{
+    return serving ? serving->interpreterInfo()->manager() : nullptr;
 }
 
 std::expected<std::unique_ptr<Context>, Error> PythonInterpreter::createContext(Script* script)
 {
+    if (const auto claimed = claim(); !claimed)
+        return std::unexpected(claimed.error());
     if (m_failure)
         return std::unexpected(*m_failure);
     return std::make_unique<PythonContext>(this, script);

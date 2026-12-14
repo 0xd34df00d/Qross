@@ -39,6 +39,8 @@ namespace Qross
     class InterpreterInfo::Private
     {
     public:
+        /// The \a Manager the interpreter serves.
+        Manager* manager;
         /// The name the interpreter has. Could be something like "python" or "kjs".
         QString interpretername;
         /// The function-pointer to the module factory function.
@@ -55,9 +57,10 @@ namespace Qross
 
 }
 
-InterpreterInfo::InterpreterInfo(const QString& interpretername, void* funcPtr, const QString& wildcard, const QStringList& mimetypes, const QVariantMap& options)
+InterpreterInfo::InterpreterInfo(Manager* manager, const QString& interpretername, void* funcPtr, const QString& wildcard, const QStringList& mimetypes, const QVariantMap& options)
     : d(new Private())
 {
+    d->manager = manager;
     d->interpretername = interpretername;
     d->funcPtr = funcPtr;
     d->wildcard = wildcard;
@@ -71,6 +74,11 @@ InterpreterInfo::~InterpreterInfo()
     delete d->interpreter;
     d->interpreter = 0;
     delete d;
+}
+
+Manager* InterpreterInfo::manager() const
+{
+    return d->manager;
 }
 
 const QString InterpreterInfo::interpreterName() const

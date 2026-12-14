@@ -16,12 +16,21 @@ namespace Qross
     /// Takes the raised Python exception as an error, with the traceback as the trace.
     Error takeException();
 
+    /// The \a Manager whose interpreter Python serves, or nullptr while it serves none.
+    Manager* pythonManager();
+
     /**
      * Starts Python on first use and shuts it down with the interpreter,
      * which also flushes the output of the scripts. A host that runs Python
      * already is left alone. Scripts of one process share the interpreter
      * and its modules, which keeps them light and gives them a common
      * \c sys.path.
+     *
+     * The process has one Python, which serves one \a Manager at a time:
+     * while it does, the interpreter of another Manager reports an error
+     * from createContext(). So does every interpreter once the one that
+     * started Python is gone: a script object left over from the first run
+     * would release its references into a second one.
      */
     class PythonInterpreter : public Interpreter
     {
@@ -32,5 +41,13 @@ namespace Qross
         ~PythonInterpreter() override;
 
         std::expected<std::unique_ptr<Context>, Error> createContext(Script* script) override;
+    private:
+        /**
+         * Makes this the interpreter Python serves, starting Python unless
+         * the host runs it. Fails while Python serves another interpreter
+         * and once it was shut down.
+         */
+        std::expected<void, Error> claim();
+        void start();
     };
 }

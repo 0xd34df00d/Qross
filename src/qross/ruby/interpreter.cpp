@@ -31,6 +31,7 @@ namespace
 
     State state = State::Down;
     QThread* rubyThread = nullptr;
+    RubyInterpreter* serving = nullptr;
 
     /**
      * Ruby takes these over when it starts and turns them into exceptions
@@ -119,14 +120,27 @@ Error Qross::errorOf(VALUE exception)
 RubyInterpreter::RubyInterpreter(InterpreterInfo* info)
     : Interpreter(info)
 {
-    if (state == State::Up)
-        return;
-    if (state == State::Gone)
-    {
-        m_failure = Error { QStringLiteral("Ruby cannot start again in this process") };
-        return;
-    }
+    // A refusal is for createContext() to report, which claims again.
+    (void)claim();
+}
 
+std::expected<void, Error> RubyInterpreter::claim()
+{
+    if (serving == this)
+        return {};
+    if (serving)
+        return std::unexpected(Error { QStringLiteral("Ruby already serves another Manager") });
+    if (state == State::Gone)
+        return std::unexpected(Error { QStringLiteral("Ruby cannot start again in this process") });
+    serving = this;
+    // An earlier interpreter leaves Ruby up when the host runs it, or when that interpreter went on another thread.
+    if (state == State::Down)
+        start();
+    return {};
+}
+
+void RubyInterpreter::start()
+{
     rubyThread = QThread::currentThread();
     if (rb_cObject)
     {
@@ -166,21 +180,32 @@ RubyInterpreter::RubyInterpreter(InterpreterInfo* info)
 
 RubyInterpreter::~RubyInterpreter()
 {
-    if (!onRubyThread())
+    if (serving != this)
+        return;
+    if (onRubyThread())
     {
+        RubyFunction::deleteAll();
         if (m_owner)
-            qrosswarning(QStringLiteral("Ruby is left running: the interpreter is destroyed on another thread"));
-        return;
+        {
+            state = State::Gone;
+            ruby_cleanup(0);
+        }
     }
-    RubyFunction::deleteAll();
-    if (!m_owner)
-        return;
-    state = State::Gone;
-    ruby_cleanup(0);
+    else if (m_owner)
+        qrosswarning(QStringLiteral("Ruby is left running: the interpreter is destroyed on another thread"));
+    // Only now, so that the at_exit blocks still convert with the handlers of the Manager.
+    serving = nullptr;
+}
+
+Manager* Qross::rubyManager()
+{
+    return serving ? serving->interpreterInfo()->manager() : nullptr;
 }
 
 std::expected<std::unique_ptr<Context>, Error> RubyInterpreter::createContext(Script* script)
 {
+    if (const auto claimed = claim(); !claimed)
+        return std::unexpected(claimed.error());
     if (m_failure)
         return std::unexpected(*m_failure);
     return std::make_unique<RubyContext>(this, script);

@@ -15,6 +15,7 @@
 #include <QtGui/QColor>
 #include "../core/manager.h"
 #include "../core/object.h"
+#include "interpreter.h"
 #include "object.h"
 #include "ref.h"
 #include "wrapper.h"
@@ -233,7 +234,8 @@ PyObject* Qross::toPython(const QVariant& value)
         Py_RETURN_NONE;
     }
 
-    if (MetaTypeHandler* const handler = Manager::self().metaTypeHandler(type.name()))
+    const Manager* const manager = pythonManager();
+    if (MetaTypeHandler* const handler = manager ? manager->metaTypeHandler(type.name()) : nullptr)
     {
         void* const pointer = (type.flags() & QMetaType::IsPointer) ? *static_cast<void* const*>(value.constData()) : const_cast<void*>(value.constData());
         const QVariant handled = handler->callHandler(pointer);

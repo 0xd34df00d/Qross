@@ -120,7 +120,7 @@ Manager::Manager()
     if (void* funcPtr = loadLibrary(QROSS_PYTHON_LIBRARY, "qrossinterpreter"))
     {
         d->interpreterinfos.insert("python",
-            new InterpreterInfo("python",
+            new InterpreterInfo(this, "python",
                 funcPtr, // library
                 "*.py", // file filter-wildcard
                 QStringList() << "text/x-python" // mimetypes
@@ -132,7 +132,7 @@ Manager::Manager()
     if (void* funcPtr = loadLibrary(QROSS_RUBY_LIBRARY, "qrossinterpreter"))
     {
         d->interpreterinfos.insert("ruby",
-            new InterpreterInfo("ruby",
+            new InterpreterInfo(this, "ruby",
                 funcPtr, // library
                 "*.rb", // file filter-wildcard
                 QStringList() << "application/x-ruby" << "text/x-ruby" // mimetypes
@@ -144,7 +144,7 @@ Manager::Manager()
     if (void* funcPtr = loadLibrary(QROSS_JAVASCRIPT_LIBRARY, "qrossinterpreter"))
     {
         d->interpreterinfos.insert("javascript",
-            new InterpreterInfo("javascript",
+            new InterpreterInfo(this, "javascript",
                 funcPtr, // library
                 "*.js *.es", // file filter-wildcard
                 QStringList() << "text/javascript" << "application/javascript" << "application/ecmascript", // mimetypes

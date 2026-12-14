@@ -48,6 +48,7 @@ namespace Qross
         /**
          * Constructor.
          *
+         * \param manager The \a Manager the interpreter serves.
          * \param interpretername The name of the interpreter. The name is
          * used internaly as unique identifier for the interpreter and
          * could be for example "python", "ruby" or "javascript".
@@ -69,12 +70,15 @@ namespace Qross
          * here while Ruby defines "application/x-ruby" and Java "application/java".
          * \param options The options the backend declares, with their defaults.
          */
-        InterpreterInfo(const QString& interpretername, void* funcPtr, const QString& wildcard, const QStringList& mimetypes, const QVariantMap& options = {});
+        InterpreterInfo(Manager* manager, const QString& interpretername, void* funcPtr, const QString& wildcard, const QStringList& mimetypes, const QVariantMap& options = {});
 
         /**
          * Destructor.
          */
         ~InterpreterInfo();
+
+        /// The \a Manager the interpreter serves.
+        Manager* manager() const;
 
         /**
          * \return the name of the interpreter. For example "python" or "kjs".
