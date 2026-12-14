@@ -29,7 +29,12 @@ namespace Qross
         return std::unexpected(rb_exc_new_str(type, rb_utf8_str_new(utf8.constData(), utf8.size())));
     }
 
-    /// Runs \p function under rb_protect, turning whatever it raises into the error.
+    /**
+     * Runs \p function under rb_protect, turning whatever it raises into
+     * the error. A throw, a break or a return that would leave \p function
+     * for a frame beyond this call ends here as a LocalJumpError: between
+     * the two frames lies C++ code that Ruby cannot unwind.
+     */
     Result runProtected(VALUE (*function)(VALUE), VALUE argument);
 
     /// Calls \p method on \p receiver, turning whatever it raises into the error.

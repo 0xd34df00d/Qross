@@ -19,6 +19,7 @@
 #include <QtCore/QPoint>
 #include <QtCore/QPointer>
 #include <QtCore/QRect>
+#include <QtCore/QRegularExpression>
 #include <QtCore/QScopeGuard>
 #include <QtCore/QSize>
 #include <QtCore/QStringListModel>
@@ -762,6 +763,56 @@ def name_of = Local.objectName
         const auto failed = script->call(QStringLiteral("name_of"));
         QVERIFY(!failed);
         QVERIFY(failed.error().message.startsWith(QStringLiteral("RuntimeError")));
+    }
+
+    void refusesJumpsThroughTheApplication()
+    {
+        Host local;
+        local.setTask([this] {
+            const auto result = m_global.kept()->callMethod(QStringLiteral("run"));
+            return result ? QStringLiteral("returned") : result.error().message;
+        });
+        for (const char* const jump : { "throw", "break", "return" })
+            QTest::ignoreMessage(QtWarningMsg, QRegularExpression(QStringLiteral("LocalJumpError: %1 cannot pass through the application").arg(QLatin1String(jump))));
+        const auto script = run(R"rb(
+class Thrower
+  def run = throw(:done, 'thrown')
+  def to_s = throw(:done, 'thrown')
+end
+
+def emit(&handler)
+  Local.connect(:named, handler)
+  Local.named('a')
+  'finished'
+ensure
+  Local.disconnect(:named)
+end
+
+def emit_returning
+  emit(&proc { return 'returned' })
+end
+
+Global.keep(Thrower.new)
+Local.connect(:fired) { |n| throw :done, 'thrown' }
+@results = [
+  catch(:done) { Local.fired(1); 'finished' },
+  catch(:done) { Local.perform },
+  catch(:done) do
+    Global.echo({ Thrower.new => 1 })
+  rescue LocalJumpError => error
+    error.message
+  end,
+  emit { break 'broke' },
+  emit_returning,
+]
+)rb",
+            &local);
+        m_global.forget();
+        QVERIFY2(!script->error(), describe(*script).constData());
+        const QString refusal = QStringLiteral("throw cannot pass through the application");
+        const QStringList expected { QStringLiteral("finished"), QStringLiteral("LocalJumpError: ") + refusal, refusal, QStringLiteral("finished"), QStringLiteral("finished") };
+        QCOMPARE(script->evaluate("@results")->toStringList(), expected);
+        QCOMPARE(script->evaluate("1 + 1")->toInt(), 2);
     }
 
     void refusesObjectsTheirArgumentsDelete_data()
