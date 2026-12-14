@@ -10,7 +10,9 @@
 #include <QtCore/QAbstractItemModel>
 #include <QtCore/QCoreApplication>
 #include <QtCore/QPointer>
+#include <QtCore/QScopeGuard>
 #include <QtCore/QStringListModel>
+#include <QtCore/QThread>
 #include <QtQml/QJSEngine>
 #include <QtTest/QTest>
 
@@ -30,6 +32,7 @@ public:
 
     Qross::Object::Ptr kept() const { return m_kept; }
     void forget() { m_kept.reset(); }
+    int listeners() const { return receivers(SIGNAL(fired(int))) + receivers(SIGNAL(named(QString))); }
 Q_SIGNALS:
     void fired(int n);
     void named(const QString& name);
@@ -347,6 +350,59 @@ private Q_SLOTS:
         QVERIFY2(!script->error(), describe(*script).constData());
         Q_EMIT shared.fired(5);
         QCOMPARE(script->evaluate("got")->toInt(), 5);
+    }
+
+    void dropsAutomaticConnectionsWithTheScript()
+    {
+        Host local;
+        auto script = run(R"js(
+            var global = this;
+            var got = [];
+            function fired(n) { got.push(n, this === global); }
+        )js",
+            &local, Qross::AutoConnectSignals);
+        QVERIFY2(!script->error(), describe(*script).constData());
+        QCOMPARE(local.listeners(), 1);
+        Q_EMIT local.fired(1);
+        QCOMPARE(script->evaluate("got")->toList(), QVariantList({ 1, true }));
+
+        (void)script->run();
+        QVERIFY2(!script->error(), describe(*script).constData());
+        QCOMPARE(local.listeners(), 1);
+        Q_EMIT local.fired(2);
+        QCOMPARE(script->evaluate("got")->toList(), QVariantList({ 2, true }));
+
+        script->reset();
+        QCOMPARE(local.listeners(), 0);
+        (void)script->run();
+        QCOMPARE(local.listeners(), 1);
+        script.reset();
+        QCOMPARE(local.listeners(), 0);
+        Q_EMIT local.fired(3);
+    }
+
+    void deliversSignalsOfSendersOnOtherThreads()
+    {
+        QThread thread;
+        auto* const remote = new Host;
+        remote->moveToThread(&thread);
+        thread.start();
+        const auto stop = qScopeGuard([&thread, remote] {
+            remote->deleteLater();
+            thread.quit();
+            thread.wait();
+        });
+        const auto script = run(R"js(
+            var got = [];
+            function fired(n) { got.push(n); }
+        )js",
+            remote, Qross::AutoConnectSignals);
+        QVERIFY2(!script->error(), describe(*script).constData());
+        QMetaObject::invokeMethod(remote, [remote] { Q_EMIT remote->fired(9); }, Qt::BlockingQueuedConnection);
+        // The handler has to wait for this thread, the one of the engine.
+        QCOMPARE(script->evaluate("got")->toList(), QVariantList());
+        QCoreApplication::processEvents();
+        QCOMPARE(script->evaluate("got")->toList(), QVariantList({ 9 }));
     }
 
     void keepsPublishedObjectsAlive()

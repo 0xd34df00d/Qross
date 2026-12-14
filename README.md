@@ -139,6 +139,9 @@ A function defined at the top level of the script and named like a signal
 of an object published with `AutoConnectSignals` is connected to that
 signal once the script has run, in all three languages. The connections a
 script makes, by either route, last until its next run or its destruction.
+JavaScript's own `connect()` is an exception in one respect: Qt ties such
+a connection to the sender, so past that point it calls nothing but stays
+on the sender until that is destroyed.
 
 | C++                       | JavaScript                        | Python                 | Ruby                      |
 | ------------------------- | --------------------------------- | ---------------------- | ------------------------- |
@@ -175,7 +178,9 @@ A script runs on the thread that calls its `run()`, `call()` or
 `evaluate()`. Python callables can be called from any thread. Ruby runs
 only on the thread that started it, and signals emitted elsewhere reach
 their Ruby handlers through that thread's event loop. JavaScript engines
-must stay on their thread.
+must stay on their thread: automatically connected handlers are called
+there, but one connected with `connect()` is called on the thread of the
+sender, which therefore has to be the engine's.
 
 The JavaScript backend imports QtQml into every engine, which makes
 QModelIndex and its relatives usable from scripts; `.options = { {

@@ -102,6 +102,12 @@ std::expected<void, Error> JsContext::execute()
 void JsContext::connectSignals(QQmlEngine& engine)
 {
     const QJSValue global = engine.globalObject();
+    // The engine ties a connection to the receiver object it is given and, given none, to the sender, where it
+    // stays behind once the engine is gone. This receiver goes with the engine and lives on its thread, so it
+    // also brings the signals of senders on other threads here. The handler runs with the global object as
+    // this, as it does without a receiver.
+    const QJSValue receiver = engine.newQObject(new QObject(&engine));
+    const QJSValue bind = engine.evaluate(QStringLiteral("(function(handler, global) { return function() { return handler.apply(global, arguments); }; })"));
     for (const Published& published : script()->publishedObjects())
     {
         if (!(published.options & AutoConnectSignals))
@@ -123,7 +129,7 @@ void JsContext::connectSignals(QQmlEngine& engine)
                 continue;
             connected.insert(name);
             QJSValue signal = wrapper.property(name);
-            signal.property(QStringLiteral("connect")).callWithInstance(signal, { handler });
+            signal.property(QStringLiteral("connect")).callWithInstance(signal, { receiver, bind.call({ handler, global }) });
         }
     }
 }

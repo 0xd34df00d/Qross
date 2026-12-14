@@ -24,6 +24,14 @@ namespace Qross
      * among them) and the objects of the script, each with the keys of its
      * enums as properties.
      *
+     * The connections of \a AutoConnectSignals go with the engine and call
+     * their handlers on its thread. A script cannot undo them with
+     * disconnect(), since they are not made with the handler alone. A
+     * connection a script makes itself with connect() is the engine's
+     * own: given no receiver object, Qt ties it to the sender, calls the
+     * handler on the thread of the sender and leaves the connection
+     * there, inert, once the engine is gone.
+     *
      * Published objects stay owned by C++. For everything else Qt's rule
      * applies: an object without a parent that a slot returns is owned by the
      * engine unless the host sets QJSEngine::CppOwnership on it.
