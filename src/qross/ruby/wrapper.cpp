@@ -555,33 +555,52 @@ namespace
         }
     };
 
+    struct Naming
+    {
+        VALUE klass;
+        const QList<QByteArray>* path;
+    };
+
+    /// Runs under rb_protect: a script can replace or freeze ::Qross and what it holds, and then the calls here raise.
+    VALUE nameUnderQross(VALUE argument)
+    {
+        const auto* const naming = reinterpret_cast<const Naming*>(argument);
+        VALUE outer = rb_define_module("Qross");
+        for (qsizetype i = 0; i < naming->path->size(); ++i)
+        {
+            const QByteArray& part = naming->path->at(i);
+            const ID id = rb_intern2(part.constData(), part.size());
+            if (!rb_is_const_id(id))
+                return Qnil;
+            const bool last = i == naming->path->size() - 1;
+            if (rb_const_defined_at(outer, id))
+            {
+                if (last)
+                    return Qnil;
+                outer = rb_const_get_at(outer, id);
+                if (!RB_TYPE_P(outer, T_MODULE))
+                    return Qnil;
+            }
+            else if (last)
+                rb_const_set(outer, id, naming->klass);
+            else
+                outer = rb_define_module_under(outer, part.constData());
+        }
+        return Qnil;
+    }
+
     /// Names \p klass after the C++ class under Qross, where the name allows it and is still free.
     void nameClass(VALUE klass, const char* className)
     {
         QStringList parts = QString::fromLatin1(className).split(QStringLiteral("::"));
         if (parts.size() > 1 && parts.first() == QLatin1String("Qross"))
             parts.removeFirst();
-        VALUE outer = rb_define_module("Qross");
-        for (qsizetype i = 0; i < parts.size(); ++i)
-        {
-            const QByteArray part = parts[i].toUtf8();
-            const ID id = rb_intern2(part.constData(), part.size());
-            if (!rb_is_const_id(id))
-                return;
-            const bool last = i == parts.size() - 1;
-            if (rb_const_defined_at(outer, id))
-            {
-                if (last)
-                    return;
-                outer = rb_const_get_at(outer, id);
-                if (!RB_TYPE_P(outer, T_MODULE))
-                    return;
-            }
-            else if (last)
-                rb_const_set(outer, id, klass);
-            else
-                outer = rb_define_module_under(outer, part.constData());
-        }
+        QList<QByteArray> path;
+        for (const QString& part : std::as_const(parts))
+            path << part.toUtf8();
+        const Naming naming { klass, &path };
+        // The name is a convenience: a class that cannot have it works without.
+        (void)runProtected(nameUnderQross, reinterpret_cast<VALUE>(&naming));
     }
 
     void defineRoot(VALUE klass)

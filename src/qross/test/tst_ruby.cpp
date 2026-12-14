@@ -78,6 +78,14 @@ public:
     void* wrappedObject() const override { return const_cast<Coin*>(&m_coin); }
 };
 
+/// Wrapped by one test only, so that this test sees its Ruby class made.
+class Stranger : public QObject
+{
+    Q_OBJECT
+public Q_SLOTS:
+    int answer() { return 42; }
+};
+
 class Host : public QObject
 {
     Q_OBJECT
@@ -350,6 +358,23 @@ names = [binding.objectName, method.objectName, instance_eval.objectName]
         QCOMPARE(script.evaluate("@got")->toInt(), 7);
         QCOMPARE(script.functionNames(), QStringList(QStringLiteral("fired")));
         QCOMPARE(script.call(QStringLiteral("fired"), { 8 })->toInt(), 8);
+    }
+
+    void wrapsObjectsWithoutItsModule()
+    {
+        const auto vandal = run(R"rb(
+saved = ::Qross
+Object.send(:remove_const, :Qross)
+::Qross = 1
+)rb");
+        QVERIFY2(!vandal->error(), describe(*vandal).constData());
+        const auto restore = qScopeGuard([&vandal] { (void)vandal->evaluate("Object.send(:remove_const, :Qross)\n::Qross = saved"); });
+
+        Stranger stranger;
+        const auto script = run("answer = Local.answer", &stranger);
+        QVERIFY2(!script->error(), describe(*script).constData());
+        QCOMPARE(script->evaluate("answer")->toInt(), 42);
+        QCOMPARE(script->evaluate("Local.class.name.nil?")->toBool(), true);
     }
 
     void takesNamesBeyondAscii()
