@@ -186,32 +186,26 @@ namespace
             QObject* const wrapped = liveObject(object);
             if (!wrapped)
                 return false;
-            // A WrapperInterface stands in for what it wraps wherever it does not fit itself.
-            auto* const interface = dynamic_cast<WrapperInterface*>(wrapped);
-            if (type.flags() & QMetaType::PointerToQObject)
+            const bool expectsObject = type.flags() & QMetaType::PointerToQObject;
+            const QMetaObject* const target = type.metaObject();
+            if (expectsObject && (!target || target->cast(wrapped)))
             {
-                const QMetaObject* const target = type.metaObject();
-                QObject* pointer = wrapped;
-                if (target && !target->cast(wrapped))
-                {
-                    if (!interface)
-                    {
-                        PyErr_Format(PyExc_TypeError, "expected %s, got %s", type.name(), wrapped->metaObject()->className());
-                        return false;
-                    }
-                    pointer = static_cast<QObject*>(interface->wrappedObject());
-                }
-                argument.value = QVariant(type, &pointer);
+                argument.value = QVariant(type, &wrapped);
                 return true;
             }
-            if (interface)
+            // Nothing tells what a WrapperInterface wraps, so it stands in only for a type the Manager has a handler for.
+            auto* const interface = handlerOf(type) ? dynamic_cast<WrapperInterface*>(wrapped) : nullptr;
+            if (!interface)
             {
-                void* const pointer = interface->wrappedObject();
-                argument.value = (type.flags() & QMetaType::IsPointer) ? QVariant(type, &pointer) : QVariant(type, pointer);
-                return true;
+                if (expectsObject)
+                    PyErr_Format(PyExc_TypeError, "expected %s, got %s", type.name(), wrapped->metaObject()->className());
+                else
+                    PyErr_Format(PyExc_TypeError, "cannot pass a %s as %s", wrapped->metaObject()->className(), type.name());
+                return false;
             }
-            PyErr_Format(PyExc_TypeError, "cannot pass a %s as %s", wrapped->metaObject()->className(), type.name());
-            return false;
+            void* const pointer = interface->wrappedObject();
+            argument.value = (type.flags() & QMetaType::IsPointer) ? QVariant(type, &pointer) : QVariant(type, pointer);
+            return true;
         }
         if (convertGeometry(object, type, argument))
             return true;

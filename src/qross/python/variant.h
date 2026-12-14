@@ -13,6 +13,8 @@
 
 namespace Qross
 {
+    class MetaTypeHandler;
+
     /**
      * \return a new reference to the Python counterpart of \p value, or null
      * with a TypeError raised when there is none. Pointers to QObjects become
@@ -31,4 +33,7 @@ namespace Qross
 
     /// \return the text of the str \p object, lone surrogates included.
     QString toString(PyObject* object);
+
+    /// \return the handler the \a Manager has for \p type, or null. Only a type with a handler takes a \a WrapperInterface in its place.
+    MetaTypeHandler* handlerOf(QMetaType type);
 }

@@ -13,6 +13,8 @@
 
 namespace Qross
 {
+    class MetaTypeHandler;
+
     /**
      * \return the Ruby counterpart of \p value, or a TypeError when there
      * is none. Pointers to QObjects become wrappers, after the type handlers
@@ -42,4 +44,7 @@ namespace Qross
 
     /// \return the symbol named \p name. rb_intern() takes ASCII only and raises for anything else.
     ID intern(const QString& name);
+
+    /// \return the handler the \a Manager has for \p type, or null. Only a type with a handler takes a \a WrapperInterface in its place.
+    MetaTypeHandler* handlerOf(QMetaType type);
 }

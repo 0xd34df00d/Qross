@@ -234,8 +234,7 @@ PyObject* Qross::toPython(const QVariant& value)
         Py_RETURN_NONE;
     }
 
-    const Manager* const manager = pythonManager();
-    if (MetaTypeHandler* const handler = manager ? manager->metaTypeHandler(type.name()) : nullptr)
+    if (MetaTypeHandler* const handler = handlerOf(type))
     {
         void* const pointer = (type.flags() & QMetaType::IsPointer) ? *static_cast<void* const*>(value.constData()) : const_cast<void*>(value.constData());
         const QVariant handled = handler->callHandler(pointer);
@@ -254,6 +253,12 @@ PyObject* Qross::toPython(const QVariant& value)
 
     PyErr_Format(PyExc_TypeError, "cannot convert a value of type %s to Python", type.name());
     return nullptr;
+}
+
+MetaTypeHandler* Qross::handlerOf(QMetaType type)
+{
+    const Manager* const manager = pythonManager();
+    return manager ? manager->metaTypeHandler(type.name()) : nullptr;
 }
 
 std::optional<QVariant> Qross::toVariant(PyObject* object)

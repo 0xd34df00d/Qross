@@ -36,6 +36,10 @@ Unreleased
   strictTypesEnabled(), interpreterInfos(), addQObject(), qobject(),
   qobjectNames() and the started/finished signals are gone.
   InterpreterInfo declares its options as a QVariantMap of defaults.
+* A WrapperInterface object passed to a method unwraps only where the
+  parameter has a type with a handler registered with the Manager.
+  Kross took it for any type it had no conversion of its own for and
+  read what it wraps as that type unchecked.
 * Scripts see self with name(), file(), directory(), interpreter()
   and functionNames(); callFunction() and evaluate() on self are
   gone.

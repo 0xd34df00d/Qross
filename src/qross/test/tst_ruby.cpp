@@ -32,6 +32,12 @@ struct Token
 };
 Q_DECLARE_METATYPE(Token)
 
+struct Coin
+{
+    int value;
+};
+Q_DECLARE_METATYPE(Coin)
+
 // Never defined, so that the metatype system does not know Opaque*.
 struct Opaque;
 
@@ -42,6 +48,24 @@ class StandIn
     Q_OBJECT
 public:
     void* wrappedObject() const override { return const_cast<StandIn*>(this); }
+};
+
+/// What the handler of the tests makes of a Coin.
+class Purse
+    : public QObject
+    , public Qross::WrapperInterface
+{
+    Q_OBJECT
+
+    Coin m_coin;
+public:
+    Purse(Coin coin, QObject* parent)
+        : QObject(parent)
+        , m_coin(coin)
+    {
+    }
+
+    void* wrappedObject() const override { return const_cast<Coin*>(&m_coin); }
 };
 
 class Host : public QObject
@@ -92,6 +116,11 @@ public Q_SLOTS:
     QPoint point(const QPoint& value) { return value; }
     QSize size(const QSize& value) { return value; }
     QRect rect(const QRect& value) { return value; }
+    QString text(const QString& value) { return value; }
+    int rows(QAbstractItemModel* model) { return model ? model->rowCount() : -1; }
+    Coin coin(int value) { return { value }; }
+    int worth(Coin coin) { return coin.value; }
+    int spend(Token token) { return token.number; }
     void opaque(Opaque*) { ++m_opaqueCalls; }
     int either(Opaque*) { return ++m_opaqueCalls; }
     int either(int value) { return value; }
@@ -590,6 +619,26 @@ end
         QCOMPARE(results->toStringList(), QStringList(5, refusal));
         QCOMPARE(script->evaluate("Global.either(7)")->toInt(), 7);
         QCOMPARE(m_global.opaqueCalls(), 0);
+    }
+
+    void takesWrappersOnlyForHandledTypes()
+    {
+        m_manager->registerMetaTypeHandler(QMetaType::fromType<Coin>().name(), [](void* coin) -> QVariant {
+            return QVariant::fromValue<QObject*>(new Purse(*static_cast<const Coin*>(coin), QCoreApplication::instance()));
+        });
+        const auto script = run("nil");
+        QVERIFY2(!script->error(), describe(*script).constData());
+        const auto results = script->evaluate(R"rb(
+purse = Global.coin(5)
+[purse.className, Global.worth(purse)] + [:spend, :integer, :text, :rows].map do |method|
+  Global.send(method, purse)
+rescue TypeError => error
+  error.message
+end
+)rb");
+        QVERIFY2(results, describe(*script).constData());
+        const QVariantList expected { QStringLiteral("Purse"), 5, QStringLiteral("cannot pass a Purse as Token"), QStringLiteral("cannot pass a Purse as int"), QStringLiteral("cannot pass a Purse as QString"), QStringLiteral("expected QAbstractItemModel*, got Purse") };
+        QCOMPARE(results->toList(), expected);
     }
 
     void reportsDateClassLookupFailures_data()

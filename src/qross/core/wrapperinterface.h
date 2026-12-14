@@ -45,6 +45,12 @@ namespace Qross
      * object if a C++ function got called and the wrapper is
      * passed as argument.
      *
+     * A wrapper is translated back only where the C++ function
+     * expects a type that has a handler. Nothing tells what a
+     * wrapper wraps, so it is never taken for a type the
+     * application did not declare as wrapped by giving it a
+     * handler.
+     *
      * \code
      * // This is our wrapper class we are using to e.g. provide
      * // additional functionality on the fly or to provide access
@@ -80,9 +86,12 @@ namespace Qross
         virtual ~WrapperInterface();
 
         /**
-         * This method got called by Qross if the wrapper-instance
-         * got passed to a C++ slot. It is recommed to return here
-         * the wrapped instance, but you don't need to.
+         * Called when the wrapper is passed where a C++ method expects
+         * a type that has a handler.
+         *
+         * \return the pointer itself for a pointer type and, for any
+         * other type, a pointer to the value, which is copied. Either
+         * is taken for the expected type unchecked.
          */
         virtual void* wrappedObject() const = 0;
 

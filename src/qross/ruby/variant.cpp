@@ -361,8 +361,7 @@ Result Qross::toRuby(const QVariant& value)
         return Qnil;
     }
 
-    const Manager* const manager = rubyManager();
-    if (MetaTypeHandler* const handler = manager ? manager->metaTypeHandler(type.name()) : nullptr)
+    if (MetaTypeHandler* const handler = handlerOf(type))
     {
         void* const pointer = (type.flags() & QMetaType::IsPointer) ? *static_cast<void* const*>(value.constData()) : const_cast<void*>(value.constData());
         const QVariant handled = handler->callHandler(pointer);
@@ -380,6 +379,12 @@ Result Qross::toRuby(const QVariant& value)
         return fromMap(value.toMap());
 
     return fail(rb_eTypeError, QStringLiteral("cannot convert a value of type %1 to Ruby").arg(QString::fromLatin1(type.name())));
+}
+
+MetaTypeHandler* Qross::handlerOf(QMetaType type)
+{
+    const Manager* const manager = rubyManager();
+    return manager ? manager->metaTypeHandler(type.name()) : nullptr;
 }
 
 std::expected<QVariant, VALUE> Qross::toVariant(VALUE value)

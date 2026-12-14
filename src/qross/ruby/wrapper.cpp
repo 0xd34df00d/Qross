@@ -233,28 +233,24 @@ namespace
             const auto wrapped = liveObject(value);
             if (!wrapped)
                 return std::unexpected(wrapped.error());
-            // A WrapperInterface stands in for what it wraps wherever it does not fit itself.
-            auto* const interface = dynamic_cast<WrapperInterface*>(*wrapped);
-            if (type.flags() & QMetaType::PointerToQObject)
+            const bool expectsObject = type.flags() & QMetaType::PointerToQObject;
+            const QMetaObject* const target = type.metaObject();
+            if (expectsObject && (!target || target->cast(*wrapped)))
             {
-                const QMetaObject* const target = type.metaObject();
-                QObject* pointer = *wrapped;
-                if (target && !target->cast(pointer))
-                {
-                    if (!interface)
-                        return fail(rb_eTypeError, QStringLiteral("expected %1, got %2").arg(QString::fromLatin1(type.name()), QString::fromLatin1(pointer->metaObject()->className())));
-                    pointer = static_cast<QObject*>(interface->wrappedObject());
-                }
-                argument.value = QVariant(type, &pointer);
+                argument.value = QVariant(type, &*wrapped);
                 return {};
             }
-            if (interface)
+            // Nothing tells what a WrapperInterface wraps, so it stands in only for a type the Manager has a handler for.
+            auto* const interface = handlerOf(type) ? dynamic_cast<WrapperInterface*>(*wrapped) : nullptr;
+            if (!interface)
             {
-                void* const pointer = interface->wrappedObject();
-                argument.value = (type.flags() & QMetaType::IsPointer) ? QVariant(type, &pointer) : QVariant(type, pointer);
-                return {};
+                const QString given = QString::fromLatin1((*wrapped)->metaObject()->className());
+                const QString expected = QString::fromLatin1(type.name());
+                return fail(rb_eTypeError, expectsObject ? QStringLiteral("expected %1, got %2").arg(expected, given) : QStringLiteral("cannot pass a %1 as %2").arg(given, expected));
             }
-            return fail(rb_eTypeError, QStringLiteral("cannot pass a %1 as %2").arg(QString::fromLatin1((*wrapped)->metaObject()->className()), QString::fromLatin1(type.name())));
+            void* const pointer = interface->wrappedObject();
+            argument.value = (type.flags() & QMetaType::IsPointer) ? QVariant(type, &pointer) : QVariant(type, pointer);
+            return {};
         }
         if (convertGeometry(value, type, argument))
             return {};
