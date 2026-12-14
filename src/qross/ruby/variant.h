@@ -23,7 +23,9 @@ namespace Qross
      * Strings come back in UTF-8 and byte arrays as binary strings. Sizes,
      * points and rectangles are arrays of numbers, dates are Date objects
      * when the date library is loaded, date-times are Time objects, and
-     * times of day are ISO strings, since Ruby has no type for them.
+     * times of day are ISO strings, since Ruby has no type for them. A
+     * Date made here counts in the Gregorian calendar throughout, as QDate
+     * does, and any Date arrives as the day it is, whatever its calendar.
      */
     Result toRuby(const QVariant& value);
 

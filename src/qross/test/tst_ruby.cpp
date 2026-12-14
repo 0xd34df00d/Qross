@@ -780,6 +780,38 @@ checks = [
         QCOMPARE(failed.error().message, QStringLiteral("TypeError: cannot convert a value of type Pile to Ruby"));
     }
 
+    void keepsTheDayOfDatesBeforeTheReform()
+    {
+        const auto script = run(R"rb(
+def parts(date) = [date.year, date.month, date.day, date.jd]
+
+def same(date) = date
+
+def leap_day = Date.new(1500, 2, 29)
+)rb");
+        QVERIFY2(!script->error(), describe(*script).constData());
+        for (const QDate& date : { QDate(2026, 1, 2), QDate(1582, 10, 15), QDate(1582, 10, 10), QDate(1500, 3, 1), QDate(1, 1, 1) })
+        {
+            const auto parts = script->call(QStringLiteral("parts"), { date });
+            QVERIFY2(parts, describe(*script).constData());
+            QCOMPARE(parts->toList(), QVariantList({ date.year(), date.month(), date.day(), date.toJulianDay() }));
+            const auto same = script->call(QStringLiteral("same"), { date });
+            QVERIFY2(same, describe(*script).constData());
+            QCOMPARE(same->toDate(), date);
+        }
+        // Ruby counts the years before ours from zero, QDate from minus one.
+        const QDate before(-1, 12, 31);
+        const auto parts = script->call(QStringLiteral("parts"), { before });
+        QVERIFY2(parts, describe(*script).constData());
+        QCOMPARE(parts->toList(), QVariantList({ 0, 12, 31, before.toJulianDay() }));
+        QCOMPARE(script->call(QStringLiteral("same"), { before })->toDate(), before);
+
+        // A day the Julian calendar has and the Gregorian one, QDate's, has not.
+        const auto leapDay = script->call(QStringLiteral("leap_day"));
+        QVERIFY2(leapDay, describe(*script).constData());
+        QCOMPARE(leapDay->toDate(), QDate(1500, 3, 10));
+    }
+
     void keepsTimeZones()
     {
         const auto script = run(R"rb(

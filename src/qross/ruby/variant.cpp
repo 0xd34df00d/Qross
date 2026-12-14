@@ -110,7 +110,9 @@ namespace
             return klass;
         if (NIL_P(*klass))
             return fromString(date.toString(Qt::ISODate));
-        return callProtected(*klass, rb_intern("new"), { INT2NUM(date.year()), INT2NUM(date.month()), INT2NUM(date.day()) });
+        // By its day number, which no calendar changes, and with Date::GREGORIAN, minus infinity, as the day of
+        // the reform: QDate counts in the Gregorian calendar throughout, and Date by default not before 1582.
+        return callProtected(*klass, rb_intern("jd"), { LL2NUM(date.toJulianDay()), rb_float_new(-std::numeric_limits<double>::infinity()) });
     }
 
     VALUE fromColor(const QColor& color)
@@ -202,20 +204,11 @@ namespace
             return fromTime(*time);
         }
 
-        const Result year = callProtected(date, rb_intern("year"), {});
-        if (!year)
-            return std::unexpected(year.error());
-        const Result month = callProtected(date, rb_intern("month"), {});
-        if (!month)
-            return std::unexpected(month.error());
-        const Result day = callProtected(date, rb_intern("day"), {});
+        // The year, month and day of a Date depend on its calendar; its day number does not.
+        const Result day = callProtected(date, rb_intern("jd"), {});
         if (!day)
             return std::unexpected(day.error());
-
-        const auto fitsInt = [](VALUE number) {
-            return FIXNUM_P(number) && FIX2LONG(number) >= std::numeric_limits<int>::min() && FIX2LONG(number) <= std::numeric_limits<int>::max();
-        };
-        const QDate result = fitsInt(*year) && fitsInt(*month) && fitsInt(*day) ? QDate(int(FIX2LONG(*year)), int(FIX2LONG(*month)), int(FIX2LONG(*day))) : QDate();
+        const QDate result = FIXNUM_P(*day) ? QDate::fromJulianDay(FIX2LONG(*day)) : QDate();
         if (!result.isValid())
             return fail(rb_eRangeError, QStringLiteral("date beyond the range of QDate"));
         return QVariant(result);
