@@ -417,6 +417,29 @@ Local.fired(7)
         QVERIFY(noSignal.error().message.startsWith(QStringLiteral("ArgumentError")));
     }
 
+    void survivesComparisonsThatDisconnect()
+    {
+        Host local;
+        const auto script = run(R"rb(
+class Hostile
+  def call(n) = nil
+
+  def ==(other)
+    Local.disconnect(:fired)
+    true
+  end
+end
+
+Local.connect(:fired, Hostile.new)
+Local.connect(:fired, Hostile.new)
+Local.disconnect(:fired, Object.new)
+)rb",
+            &local);
+        QVERIFY2(!script->error(), describe(*script).constData());
+        QCOMPARE(local.listeners(), 0);
+        QCOMPARE(script->evaluate("1 + 1")->toInt(), 2);
+    }
+
     void dropsConnectionsWithTheScript()
     {
         Host local;

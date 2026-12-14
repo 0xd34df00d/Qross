@@ -44,9 +44,9 @@ bool RubyFunction::matches(VALUE callable) const
     return equal && RTEST(*equal);
 }
 
-QList<RubyFunction*> RubyFunction::relaysOf(const QObject* sender)
+QList<QPointer<RubyFunction>> RubyFunction::relaysOf(const QObject* sender)
 {
-    QList<RubyFunction*> result;
+    QList<QPointer<RubyFunction>> result;
     for (RubyFunction* const relay : std::as_const(relays))
         if (relay->signalSender() == sender)
             result << relay;

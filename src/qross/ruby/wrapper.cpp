@@ -462,11 +462,15 @@ namespace
             return fail(rb_eArgError, QStringLiteral("%1 has no signal %2").arg(QString::fromLatin1((*object)->metaObject()->className()), QString::fromUtf8(spec)));
         const VALUE callable = argc == 2 ? argv[1] : Qnil;
         const bool exact = spec.contains('(');
-        for (RubyFunction* const relay : RubyFunction::relaysOf(*object))
+        const QByteArray name = signal.name();
+        // The comparison runs code of the script, which can drop any of the relays.
+        for (const QPointer<RubyFunction>& relay : RubyFunction::relaysOf(*object))
         {
-            const bool sameSignal = exact ? relay->signal() == signal : relay->signal().name() == signal.name();
-            if (sameSignal && (NIL_P(callable) || relay->matches(callable)))
-                delete relay;
+            if (!relay)
+                continue;
+            const bool sameSignal = exact ? relay->signal() == signal : relay->signal().name() == name;
+            if (sameSignal && (NIL_P(callable) || relay->matches(callable)) && relay)
+                delete relay.data();
         }
         return Qnil;
     }

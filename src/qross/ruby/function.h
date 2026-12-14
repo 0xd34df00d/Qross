@@ -33,11 +33,11 @@ namespace Qross
         RubyFunction(QObject* sender, const QMetaMethod& signal, VALUE callable, RubyContext* owner);
         ~RubyFunction() override;
 
-        /// \return whether \p callable is the one this relay calls, by Ruby's ==.
+        /// \return whether \p callable is the one this relay calls, by Ruby's ==, which can run code of the script.
         bool matches(VALUE callable) const;
 
         /// \return the relays of the signals of \p sender.
-        static QList<RubyFunction*> relaysOf(const QObject* sender);
+        static QList<QPointer<RubyFunction>> relaysOf(const QObject* sender);
 
         /// Deletes every relay, for use before Ruby shuts down.
         static void deleteAll();
