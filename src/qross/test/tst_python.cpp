@@ -246,7 +246,9 @@ boom()
     void listsFunctions()
     {
         const auto script = run(R"py(
+import functools
 import os
+from os.path import join
 
 def first():
     pass
@@ -254,12 +256,63 @@ def first():
 second = lambda: 0
 
 class Third:
+    def method(self):
+        pass
+
+    def __call__(self):
+        pass
+
+fourth = Third().method
+fifth = Third()
+
+@functools.cache
+def sixth():
     pass
 
+seventh = functools.partial(first)
+eighth = Global.self
 not_a_function = 1
 )py");
         QVERIFY2(!script->error(), describe(*script).constData());
-        QCOMPARE(script->functionNames(), QStringList({ QStringLiteral("first"), QStringLiteral("second"), QStringLiteral("Third") }));
+        const QStringList defined { QStringLiteral("first"), QStringLiteral("second"), QStringLiteral("fourth"), QStringLiteral("fifth"), QStringLiteral("sixth") };
+        QCOMPARE(script->functionNames(), defined);
+        QCOMPARE(script->functionNames(Qross::Script::Functions::Defined), defined);
+        const QStringList callable { QStringLiteral("join"), QStringLiteral("first"), QStringLiteral("second"), QStringLiteral("Third"), QStringLiteral("fourth"), QStringLiteral("fifth"), QStringLiteral("sixth"), QStringLiteral("seventh"), QStringLiteral("eighth") };
+        QCOMPARE(script->functionNames(Qross::Script::Functions::Callable), callable);
+        QCOMPARE(script->evaluate("self.functionNames(self.Callable)")->toStringList(), callable);
+        QCOMPARE(script->evaluate("self.functionNames()")->toStringList(), defined);
+        for (const QString& name : callable)
+            QVERIFY2(name == QLatin1String("join") || script->call(name), qPrintable(name));
+    }
+
+    void listsFunctionsOfARenamedModule()
+    {
+        const auto script = run("__name__ = '__main__'\ndef renamed():\n    pass\n");
+        QVERIFY2(!script->error(), describe(*script).constData());
+        QCOMPARE(script->functionNames(), QStringList { QStringLiteral("renamed") });
+    }
+
+    void listsFunctionsWhoseModuleRunsCode()
+    {
+        const auto script = run(R"py(
+class Meddler:
+    def __call__(self):
+        pass
+
+    @property
+    def __module__(self):
+        globals()['added_%d' % len(globals())] = lambda: 0
+        raise RuntimeError('no module')
+
+meddler = Meddler()
+
+def good():
+    pass
+)py");
+        QVERIFY2(!script->error(), describe(*script).constData());
+        QCOMPARE(script->functionNames(), QStringList { QStringLiteral("good") });
+        QVERIFY(!script->error());
+        QCOMPARE(script->evaluate("1 + 1")->toInt(), 2);
     }
 
     void callsFunctions()
@@ -352,6 +405,69 @@ def fired(n):
         Q_EMIT local.fired(7);
         Q_EMIT local.named(QStringLiteral("ignored"));
         QCOMPARE(script->evaluate("got")->toInt(), 7);
+    }
+
+    void connectsSignalsToFunctionsOfTheScriptOnly()
+    {
+        Host local;
+        const auto script = run(R"py(
+from os.path import basename as named
+
+class fired:
+    made = 0
+
+    def __init__(self, n):
+        fired.made += 1
+)py",
+            &local, Qross::AutoConnectSignals);
+        QVERIFY2(!script->error(), describe(*script).constData());
+        QCOMPARE(local.listeners(), 0);
+        Q_EMIT local.fired(7);
+        QCOMPARE(script->evaluate("fired.made")->toInt(), 0);
+    }
+
+    void connectsSignalsToMethodsOfTheScript()
+    {
+        Host local;
+        const auto script = run(R"py(
+class Plugin:
+    def __init__(self):
+        self.got = []
+
+    def fired(self, n):
+        self.got.append(n)
+
+plugin = Plugin()
+fired = plugin.fired
+)py",
+            &local, Qross::AutoConnectSignals);
+        QVERIFY2(!script->error(), describe(*script).constData());
+        Q_EMIT local.fired(7);
+        QCOMPARE(script->evaluate("plugin.got")->toList(), QVariantList({ 7 }));
+    }
+
+    void survivesHandlersThatDeleteTheSender()
+    {
+        QPointer<Host> local = new Host;
+        const auto script = run(R"py(
+class Killer:
+    def __call__(self, n):
+        pass
+
+    @property
+    def __module__(self):
+        Global.drop(Local)
+        return __name__
+
+fired = Killer()
+
+def named(name):
+    pass
+)py",
+            local, Qross::AutoConnectSignals);
+        QVERIFY2(!script->error(), describe(*script).constData());
+        QVERIFY(!local);
+        QCOMPARE(script->evaluate("1 + 1")->toInt(), 2);
     }
 
     void connectsSignalsOfManagerObjects()
@@ -1072,7 +1188,7 @@ atexit.register(leave)
         const auto message = [](const auto& outcome) { return outcome ? QString() : outcome.error().message; };
         const QString stopped = QStringLiteral("Python is not running");
         QCOMPARE(message(context->execute()), stopped);
-        QCOMPARE(message(context->functionNames()), stopped);
+        QCOMPARE(message(context->functionNames(Qross::Script::Functions::Defined)), stopped);
         QCOMPARE(message(context->callFunction(QStringLiteral("leave"))), stopped);
         QCOMPARE(message(context->evaluate("1")), stopped);
         QCOMPARE(message(local.kept()->callMethod(QStringLiteral("answer"))), stopped);

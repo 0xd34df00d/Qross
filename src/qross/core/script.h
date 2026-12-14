@@ -57,6 +57,20 @@ namespace Qross
         std::unique_ptr<Context> m_context;
         std::optional<Error> m_error;
     public:
+        /// What functionNames() lists.
+        enum class Functions
+        {
+            /// The functions the script itself has defined.
+            Defined,
+            /**
+             * Everything of the script that call() can call. In Python that adds its classes, the
+             * callables it imported and objects such as a functools.partial; Ruby and JavaScript
+             * have nothing to add.
+             */
+            Callable
+        };
+        Q_ENUM(Functions)
+
         Script(Manager& manager, Config config, QObject* parent = nullptr);
         ~Script() override;
 
@@ -93,8 +107,8 @@ namespace Qross
         /// The directory of a \a File source, otherwise empty.
         Q_INVOKABLE QString directory() const;
         Q_INVOKABLE QString interpreter() const;
-        /// The functions the script has defined so far.
-        Q_INVOKABLE QStringList functionNames();
+        /// The functions the script has defined so far, or whatever else of it \p what asks for.
+        Q_INVOKABLE QStringList functionNames(Qross::Script::Functions what = Functions::Defined);
     Q_SIGNALS:
         /// Emitted at the start of every run(); a slot may still reset() the script or add objects for it.
         void started();

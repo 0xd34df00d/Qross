@@ -92,7 +92,10 @@ interpreter (deduced from the file extension when left empty), overrides
 of the backend's options and the objects the script sees. `run()` runs
 the source afresh each time, reading a `File` again; afterwards `call()`
 calls a function the script defined, `evaluate()` runs code in the
-script's context and `functionNames()` lists what can be called.
+script's context and `functionNames()` lists the functions the script
+defined. `call()` also takes what else the script holds that can be
+called, such as a class or an imported function in Python;
+`functionNames(Script::Functions::Callable)` lists those too.
 `run()`, `call()` and `evaluate()` return `std::expected`, with an
 `Error` carrying the message, the trace and the line; `error()` keeps
 the latest one. `reset()` drops the state of the runs so far. Objects
@@ -140,7 +143,9 @@ Player.connect(:finished) { |code| Player.play("next.ogg") }
 
 A function defined at the top level of the script and named like a signal
 of an object published with `AutoConnectSignals` is connected to that
-signal once the script has run, in all three languages. The connections a
+signal once the script has run, in all three languages. It has to be a
+function of the script, one that `functionNames()` lists: a Python class
+or import of that name is not connected. The connections a
 script makes, by either route, last until its next run or its destruction,
 and the script can undo either kind earlier with the `disconnect()` of its
 language. JavaScript differs in two respects. Qt ties a connection made

@@ -6,6 +6,7 @@
  **********************************************************************/
 
 #include "context.h"
+#include <optional>
 #include <utility>
 #include <QtCore/QMetaEnum>
 #include <QtCore/QMetaMethod>
@@ -113,11 +114,18 @@ void JsContext::connectSignals(QQmlEngine& engine)
     // adapter gives the handler the global object as this, which it has without a receiver.
     QJSValue receiver;
     QJSValue adapt;
+    // The functions of the script, without the built-ins of the engine, which are callable globals too.
+    std::optional<QSet<QString>> defined;
     for (const Published& published : script()->publishedObjects())
     {
         if (!(published.options & AutoConnectSignals))
             continue;
         QObject* const sender = published.object;
+        if (!defined)
+        {
+            const QStringList names = functionNames(Script::Functions::Defined).value_or(QStringList());
+            defined = QSet<QString>(names.cbegin(), names.cend());
+        }
 
         // Overloads share a name and a wrapper property, so one connection per name.
         QSet<QString> connected;
@@ -129,10 +137,10 @@ void JsContext::connectSignals(QQmlEngine& engine)
             if (method.methodType() != QMetaMethod::Signal)
                 continue;
             const QString name = QString::fromLatin1(method.name());
-            const QJSValue handler = global.property(name);
-            if (!handler.isCallable() || connected.contains(name))
+            if (!defined->contains(name) || connected.contains(name))
                 continue;
             connected.insert(name);
+            const QJSValue handler = global.property(name);
             const QJSValue signal = wrapper.property(name);
             const QJSValue connect = signal.property(QStringLiteral("connect"));
             if (sender->thread() == engine.thread())
@@ -158,7 +166,7 @@ void JsContext::disconnectSignals()
         connection.signal.property(QStringLiteral("disconnect")).callWithInstance(connection.signal, { connection.handler });
 }
 
-std::expected<QStringList, Error> JsContext::functionNames()
+std::expected<QStringList, Error> JsContext::functionNames(Script::Functions)
 {
     QQmlEngine& engine = ensureEngine();
     // Object.keys() reads every property on its way and so runs getters; for-in and the descriptor do not.

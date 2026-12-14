@@ -13,11 +13,11 @@
 #include <QtCore/QVariant>
 #include "error.h"
 #include "qrossconfig.h"
+#include "script.h"
 
 namespace Qross
 {
     class Interpreter;
-    class Script;
 
     /**
      * The state a backend keeps for one \a Script: an engine, a module or
@@ -41,7 +41,8 @@ namespace Qross
         Script* script() const;
 
         virtual std::expected<void, Error> execute() = 0;
-        virtual std::expected<QStringList, Error> functionNames() = 0;
+        /// The names \p what asks for. A signal of \a AutoConnectSignals is connected to a \a Script::Functions::Defined function only.
+        virtual std::expected<QStringList, Error> functionNames(Script::Functions what) = 0;
         virtual std::expected<QVariant, Error> callFunction(const QString& name, const QVariantList& args = {}) = 0;
         virtual std::expected<QVariant, Error> evaluate(const QByteArray& code) = 0;
     };

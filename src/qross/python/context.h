@@ -62,7 +62,7 @@ namespace Qross
         void adopt(PythonFunction* relay);
 
         std::expected<void, Error> execute() override;
-        std::expected<QStringList, Error> functionNames() override;
+        std::expected<QStringList, Error> functionNames(Script::Functions what) override;
         std::expected<QVariant, Error> callFunction(const QString& name, const QVariantList& args = QVariantList()) override;
         std::expected<QVariant, Error> evaluate(const QByteArray& code) override;
     private:
@@ -70,5 +70,12 @@ namespace Qross
         void resetModule();
         void publish(PyObject* dict, const QString& name, QObject* object);
         void connectSignals();
+        /**
+         * \return whether the script made \p callable as a function of its own: it is no class and
+         * names the module of the script as its module. Functions do so, as do methods and callable
+         * objects of the classes of the script and what functools.wraps() dresses up as one of them;
+         * an import, a functools.partial and a method of a published object name another module.
+         */
+        bool defines(PyObject* callable) const;
     };
 }

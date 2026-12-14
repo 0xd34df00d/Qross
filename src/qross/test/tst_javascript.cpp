@@ -33,9 +33,12 @@ public:
     Qross::Object::Ptr kept() const { return m_kept; }
     void forget() { m_kept.reset(); }
     int listeners() const { return receivers(SIGNAL(fired(int))) + receivers(SIGNAL(named(QString))); }
+    int printers() const { return receivers(SIGNAL(print(QString))); }
 Q_SIGNALS:
     void fired(int n);
     void named(const QString& name);
+    /// Named like a function every engine has.
+    void print(const QString& text);
 public Q_SLOTS:
     QObject* self() { return this; }
     QAbstractItemModel* model() { return &m_model; }
@@ -176,7 +179,10 @@ private Q_SLOTS:
             let third = () => 0;
         )js");
         QVERIFY(!script->error());
-        QCOMPARE(script->functionNames(), QStringList({ QStringLiteral("first"), QStringLiteral("second") }));
+        const QStringList defined { QStringLiteral("first"), QStringLiteral("second") };
+        QCOMPARE(script->functionNames(), defined);
+        QCOMPARE(script->functionNames(Qross::Script::Functions::Callable), defined);
+        QCOMPARE(script->evaluate("self.functionNames(self.Callable)")->toStringList(), defined);
     }
 
     void listsFunctionsWithoutRunningGetters()
@@ -336,6 +342,20 @@ private Q_SLOTS:
         Q_EMIT local.fired(7);
         Q_EMIT local.named(QStringLiteral("ignored"));
         QCOMPARE(script->evaluate("got")->toInt(), 7);
+    }
+
+    void connectsSignalsToFunctionsOfTheScriptOnly()
+    {
+        Host local;
+        const auto script = run(R"js(
+            var named = 1;
+            Object.defineProperty(this, 'fired', { value: function(n) {} });
+        )js",
+            &local, Qross::AutoConnectSignals);
+        QVERIFY2(!script->error(), describe(*script).constData());
+        QCOMPARE(script->evaluate("typeof print")->toString(), QStringLiteral("function"));
+        QCOMPARE(local.printers(), 0);
+        QCOMPARE(local.listeners(), 0);
     }
 
     void connectsSignalsOfManagerObjects()

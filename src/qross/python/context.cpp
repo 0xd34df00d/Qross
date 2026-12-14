@@ -173,41 +173,65 @@ void PythonContext::connectSignals()
     {
         if (!(published.options & AutoConnectSignals))
             continue;
-        QObject* const sender = published.object;
+        const QPointer<QObject> sender = published.object;
 
         // Overloads share a name, so one connection per name.
         QSet<QByteArray> connected;
         const QMetaObject* const meta = sender->metaObject();
-        for (int i = 0; i < meta->methodCount(); ++i)
+        for (int i = 0; sender && i < meta->methodCount(); ++i)
         {
             const QMetaMethod method = meta->method(i);
             if (method.methodType() != QMetaMethod::Signal || connected.contains(method.name()))
                 continue;
-            PyObject* const handler = PyDict_GetItemString(dict, method.name().constData());
-            if (!handler || !PyCallable_Check(handler))
+            // Asking a handler for its module can run code of the script, which can take the handler out of the
+            // globals and delete the sender.
+            const Ref handler = Ref::borrowed(PyDict_GetItemString(dict, method.name().constData()));
+            if (!handler || !PyCallable_Check(handler.get()) || !defines(handler.get()) || !sender)
                 continue;
             connected.insert(method.name());
-            new PythonFunction(sender, method, handler, this);
+            new PythonFunction(sender, method, handler.get(), this);
         }
     }
 }
 
-std::expected<QStringList, Error> PythonContext::functionNames()
+bool PythonContext::defines(PyObject* callable) const
+{
+    if (PyType_Check(callable))
+        return false;
+    const Ref module(PyObject_GetAttrString(callable, "__module__"));
+    if (!module || !PyUnicode_Check(module.get()))
+    {
+        PyErr_Clear();
+        return false;
+    }
+    if (PyUnicode_CompareWithASCIIString(module.get(), m_name.constData()) == 0)
+        return true;
+    // A script may have given its module another name, such as __main__.
+    PyObject* const renamed = PyDict_GetItemString(PyModule_GetDict(m_module), "__name__");
+    return renamed && PyUnicode_Check(renamed) && PyUnicode_Compare(module.get(), renamed) == 0;
+}
+
+std::expected<QStringList, Error> PythonContext::functionNames(Script::Functions what)
 {
     if (const auto running = requirePython(); !running)
         return std::unexpected(running.error());
     const Gil gil;
-    PyObject* const dict = PyModule_GetDict(ensureModule());
+    // A copy to go through: asking a callable for its module can run code of the script, which can change the globals.
+    const Ref items(PyDict_Items(PyModule_GetDict(ensureModule())));
+    if (!items)
+        return std::unexpected(takeException());
     QStringList names;
-    PyObject* key = nullptr;
-    PyObject* value = nullptr;
-    Py_ssize_t position = 0;
-    while (PyDict_Next(dict, &position, &key, &value))
+    for (Py_ssize_t i = 0; i < PyList_GET_SIZE(items.get()); ++i)
     {
+        PyObject* const item = PyList_GET_ITEM(items.get(), i);
+        PyObject* const key = PyTuple_GET_ITEM(item, 0);
+        PyObject* const value = PyTuple_GET_ITEM(item, 1);
         if (!PyUnicode_Check(key) || !PyCallable_Check(value) || PyModule_Check(value))
             continue;
         const QString name = toString(key);
         if (name.startsWith(QLatin1String("__")))
+            continue;
+        if (what == Script::Functions::Defined && !defines(value))
             continue;
         names << name;
     }

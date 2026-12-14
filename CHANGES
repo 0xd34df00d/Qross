@@ -44,6 +44,12 @@ Unreleased
 * Scripts see self with name(), file(), directory(), interpreter()
   and functionNames(); callFunction() and evaluate() on self are
   gone.
+* functionNames() lists the functions a script defines itself. In
+  Python that leaves out its classes and what it imports, which
+  functionNames(Script::Functions::Callable) lists as before.
+  AutoConnectSignals connects a signal to such a function only, no
+  longer to a Python class or import, or to a function built into the
+  JavaScript engine, that happens to bear its name.
 * The core depends on QtCore only; qrosscore.pc no longer requires
   QtGui and QtXml. The console runs on QCoreApplication.
 * Core: MetaFunction, the signal relay, connects through

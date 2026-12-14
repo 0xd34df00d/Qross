@@ -267,6 +267,10 @@ not_a_function = 1
         QStringList names = script->functionNames();
         names.sort();
         QCOMPARE(names, QStringList({ QStringLiteral("first"), QStringLiteral("fourth") }));
+        QStringList callable = script->functionNames(Qross::Script::Functions::Callable);
+        callable.sort();
+        QCOMPARE(callable, names);
+        QCOMPARE(script->evaluate("functionNames(self.Callable).sort")->toStringList(), names);
     }
 
     void callsFunctions()

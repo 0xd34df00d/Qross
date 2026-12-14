@@ -203,10 +203,10 @@ QString Script::interpreter() const
     return m_config.interpreter;
 }
 
-QStringList Script::functionNames()
+QStringList Script::functionNames(Functions what)
 {
     m_error.reset();
-    const auto names = ensureContext().and_then([](Context* context) { return context->functionNames(); });
+    const auto names = ensureContext().and_then([what](Context* context) { return context->functionNames(what); });
     if (!names)
     {
         m_error = names.error();

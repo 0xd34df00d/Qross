@@ -223,7 +223,7 @@ void RubyContext::connectSignals()
     }
 }
 
-std::expected<QStringList, Error> RubyContext::functionNames()
+std::expected<QStringList, Error> RubyContext::functionNames(Script::Functions)
 {
     if (const auto ready = prepare(); !ready)
         return std::unexpected(ready.error());
