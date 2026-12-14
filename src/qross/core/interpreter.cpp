@@ -135,6 +135,15 @@ const QVariant InterpreterInfo::optionValue(const QString& name, const QVariant&
     return d->options.value(name, defaultvalue);
 }
 
+bool InterpreterInfo::setOption(const QString& name, const QVariant& value)
+{
+    const auto option = d->options.find(name);
+    if (option == d->options.end())
+        return false;
+    *option = value;
+    return true;
+}
+
 std::expected<Interpreter*, Error> InterpreterInfo::interpreter()
 {
     std::call_once(d->loading, [this] { d->interpreter = load(this, d->library); });

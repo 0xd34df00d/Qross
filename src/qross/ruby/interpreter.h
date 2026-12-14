@@ -57,6 +57,16 @@ namespace Qross
      * createContext(). So does every interpreter once the one that started
      * Ruby is gone, since Ruby cannot start twice in a process.
      *
+     * Of the signal handlers Ruby installs when it starts, those that
+     * would keep SIGINT, SIGTERM and their like waiting for the next
+     * script go back to the application at once. Its handlers for
+     * SIGSEGV, SIGBUS and SIGILL stay: they report a crash and let Ruby
+     * turn an exhausted stack inside its own code into SystemStackError.
+     * An application with a crash handler of its own keeps that by
+     * setting the \c crashHandlers option of the interpreter to false
+     * before Ruby starts; a script cannot set it. A script that recurses
+     * through the application gets SystemStackError either way.
+     *
      * Ruby runs on one thread only, the one that created the interpreter.
      * Scripts and callbacks on other threads are refused rather than run;
      * signals emitted elsewhere reach their Ruby handlers through the event

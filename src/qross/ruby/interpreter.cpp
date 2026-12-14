@@ -45,22 +45,40 @@ namespace
      */
     constexpr int applicationSignals[] = { SIGINT, SIGHUP, SIGQUIT, SIGTERM, SIGALRM, SIGUSR1, SIGUSR2 };
 
+    /**
+     * On these Ruby reports a crash, wherever in the process it happened,
+     * and aborts. SIGSEGV is also how it learns that code of its own has
+     * used up the stack of the machine, which it turns into
+     * SystemStackError. They stay with Ruby unless the application
+     * switches the crashHandlers option off to keep its own handlers.
+     */
+    constexpr int crashSignals[] = { SIGSEGV, SIGBUS, SIGILL };
+
+    /// What the application has in place for \a Count signals when Ruby starts.
+    template<size_t Count>
     class Dispositions
     {
-        struct sigaction m_saved[std::size(applicationSignals)] = {};
+        const int (&m_signals)[Count];
+        struct sigaction m_saved[Count] = {};
     public:
-        Dispositions()
+        explicit Dispositions(const int (&signals)[Count])
+            : m_signals(signals)
         {
-            for (size_t i = 0; i < std::size(applicationSignals); ++i)
-                sigaction(applicationSignals[i], nullptr, &m_saved[i]);
+            for (size_t i = 0; i < Count; ++i)
+                sigaction(m_signals[i], nullptr, &m_saved[i]);
         }
 
         void restore() const
         {
-            for (size_t i = 0; i < std::size(applicationSignals); ++i)
-                sigaction(applicationSignals[i], &m_saved[i], nullptr);
+            for (size_t i = 0; i < Count; ++i)
+                sigaction(m_signals[i], &m_saved[i], nullptr);
         }
     };
+
+    QString crashHandlersOption()
+    {
+        return QStringLiteral("crashHandlers");
+    }
 
     VALUE requireDate(VALUE)
     {
@@ -175,7 +193,8 @@ void RubyInterpreter::start()
         return;
     }
 
-    const Dispositions dispositions;
+    const Dispositions application(applicationSignals);
+    const Dispositions crashes(crashSignals);
     volatile VALUE marker = Qnil;
     ruby_init_stack(&marker);
     if (ruby_setup() != 0)
@@ -190,7 +209,9 @@ void RubyInterpreter::start()
     void* const program = ruby_options(int(std::size(arguments)), const_cast<char**>(arguments));
     m_owner = true;
     state = State::Up;
-    dispositions.restore();
+    application.restore();
+    if (!interpreterInfo()->optionValue(crashHandlersOption(), true).toBool())
+        crashes.restore();
 
     int status = 0;
     if (!ruby_executable_node(program, &status))
@@ -238,6 +259,9 @@ std::expected<std::unique_ptr<Context>, Error> RubyInterpreter::createContext(Sc
         return std::unexpected(claimed.error());
     if (m_failure)
         return std::unexpected(*m_failure);
+    // Read once, when Ruby starts, so a script cannot have it its own way.
+    if (script->config().options.contains(crashHandlersOption()))
+        return std::unexpected(Error { QStringLiteral("The option \"crashHandlers\" is one of the Ruby interpreter, to be set on its InterpreterInfo before Ruby starts") });
     // A context holds Ruby values from the start, and only this thread may tell the collector of them.
     if (const auto thread = requireRubyThread(); !thread)
         return std::unexpected(thread.error());

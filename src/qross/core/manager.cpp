@@ -94,7 +94,7 @@ Manager::Manager(QObject* parent)
             d->interpreterinfos.insert(name, new InterpreterInfo(this, name, file, wildcard, mimetypes, options));
     };
     add("python", QROSS_PYTHON_LIBRARY, "*.py", { "text/x-python" });
-    add("ruby", QROSS_RUBY_LIBRARY, "*.rb", { "application/x-ruby", "text/x-ruby" });
+    add("ruby", QROSS_RUBY_LIBRARY, "*.rb", { "application/x-ruby", "text/x-ruby" }, { { QStringLiteral("crashHandlers"), true } });
     add("javascript", QROSS_JAVASCRIPT_LIBRARY, "*.js *.es", { "text/javascript", "application/javascript", "application/ecmascript" }, { { QStringLiteral("qml"), true } });
     d->aliases.insert("qtscript", "javascript");
 

@@ -53,6 +53,11 @@ if(QROSS_WITH_RUBY)
     add_test(NAME ruby COMMAND tst_ruby)
     qross_set_test_environment(ruby)
 
+    add_executable(tst_rubysignals tst_rubysignals.cpp)
+    target_link_libraries(tst_rubysignals PRIVATE Qross::Core Qt6::Test)
+    add_test(NAME ruby_crash_signals COMMAND tst_rubysignals)
+    qross_set_test_environment(ruby_crash_signals)
+
     qross_add_script_test(ruby_unittest ${CMAKE_CURRENT_SOURCE_DIR}/unittest.rb)
     qross_add_exit_test(ruby_exit_hook qross${SHLIB_SUFFIX} ${CMAKE_CURRENT_SOURCE_DIR}/exithook.rb "exit hook sees [a-z, ]*ruby")
     qross_add_exit_test(ruby_exit_hook_with_static_manager qrossstatic ${CMAKE_CURRENT_SOURCE_DIR}/exithook.rb "exit hook sees [a-z, ]*ruby")

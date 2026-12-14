@@ -3,6 +3,7 @@
  * SPDX-License-Identifier: LGPL-2.0-or-later
  **********************************************************************/
 
+#include <qross/core/interpreter.h>
 #include <qross/core/manager.h>
 #include <qross/core/script.h>
 #include <memory>
@@ -117,6 +118,18 @@ private Q_SLOTS:
 
         QTest::ignoreMessage(QtWarningMsg, QRegularExpression(QRegularExpression::escape(file)));
         QVERIFY(!manager.interpreter(QStringLiteral("ruby")));
+
+        // An option is one of the description, set without the plugin.
+        Qross::InterpreterInfo* const info = manager.interpreterInfo(QStringLiteral("ruby"));
+        QVERIFY(info);
+        const QString option = QStringLiteral("crashHandlers");
+        QCOMPARE(info->optionValue(option), QVariant(true));
+        QCOMPARE(script.option(option), QVariant(true));
+        QVERIFY(info->setOption(option, false));
+        QCOMPARE(info->optionValue(option), QVariant(false));
+        QCOMPARE(script.option(option), QVariant(false));
+        QVERIFY(!info->setOption(QStringLiteral("nope"), 1));
+        QVERIFY(!info->hasOption(QStringLiteral("nope")));
     }
 
     void loadsAPluginWhenItsInterpreterIsFirstUsed()
@@ -128,6 +141,16 @@ private Q_SLOTS:
         const QStringList found = manager.interpreters();
         if (found.isEmpty())
             QSKIP("No interpreter plugin in the search paths");
+        QCOMPARE(loadedPlugins(), QStringList());
+
+        // Nor does it take the plugin to describe an interpreter or to set its options.
+        for (const QString& name : found)
+        {
+            Qross::InterpreterInfo* const info = manager.interpreterInfo(name);
+            QVERIFY(info);
+            QVERIFY(!info->wildcard().isEmpty());
+            QCOMPARE(info->setOption(QStringLiteral("crashHandlers"), false), name == QLatin1String("ruby"));
+        }
         QCOMPARE(loadedPlugins(), QStringList());
 
         // JavaScript where there is a choice: it can serve again in this process once this Manager is gone.

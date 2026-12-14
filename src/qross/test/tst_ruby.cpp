@@ -4,6 +4,7 @@
  **********************************************************************/
 
 #include <qross/core/context.h>
+#include <qross/core/interpreter.h>
 #include <qross/core/manager.h>
 #include <qross/core/object.h>
 #include <qross/core/script.h>
@@ -184,6 +185,7 @@ class tst_Ruby : public QObject
     Host m_global;
     std::optional<Qross::Manager> m_manager { std::in_place };
     struct sigaction m_termination = {};
+    struct sigaction m_crash = {};
 
     std::unique_ptr<Qross::Script> run(const QByteArray& code, QObject* local = nullptr, Qross::ObjectOptions options = {})
     {
@@ -205,6 +207,7 @@ private Q_SLOTS:
         m_global.setObjectName(QStringLiteral("Global"));
         m_manager->addObject(&m_global);
         sigaction(SIGTERM, nullptr, &m_termination);
+        sigaction(SIGSEGV, nullptr, &m_crash);
     }
 
     void loads()
@@ -220,6 +223,37 @@ private Q_SLOTS:
         struct sigaction termination = {};
         sigaction(SIGTERM, nullptr, &termination);
         QCOMPARE(reinterpret_cast<void*>(termination.sa_handler), reinterpret_cast<void*>(m_termination.sa_handler));
+    }
+
+    void leavesCrashSignalsToRubyByDefault()
+    {
+        QCOMPARE(m_manager->interpreterInfo(QStringLiteral("ruby"))->optionValue(QStringLiteral("crashHandlers")), QVariant(true));
+        const auto script = run("nil");
+        QVERIFY2(!script->error(), describe(*script).constData());
+        struct sigaction crash = {};
+        sigaction(SIGSEGV, nullptr, &crash);
+        QVERIFY(reinterpret_cast<void*>(crash.sa_handler) != reinterpret_cast<void*>(m_crash.sa_handler));
+
+        // With its handler, Ruby survives code of its own that uses up the stack of the machine.
+        const auto result = script->evaluate(R"rb(
+nested = []
+200_000.times { nested = [nested] }
+begin
+  nested.inspect.size
+rescue SystemStackError => error
+  error.class.name
+end
+)rb");
+        QVERIFY2(result, describe(*script).constData());
+        QCOMPARE(result->toString(), QStringLiteral("SystemStackError"));
+    }
+
+    void leavesCrashHandlersToTheInterpreter()
+    {
+        Qross::Script script(*m_manager, { .source = Qross::Code { "1" }, .interpreter = QStringLiteral("ruby"), .options = { { QStringLiteral("crashHandlers"), false } } });
+        const auto result = script.run();
+        QVERIFY(!result);
+        QVERIFY2(result.error().message.contains(QStringLiteral("crashHandlers")), qPrintable(result.error().message));
     }
 
     void reportsSyntaxErrors()

@@ -90,11 +90,14 @@ Unreleased
   variables across evaluate(); each QMetaObject gets a Ruby class under
   Qross:: with slots, signals, properties and enum keys as methods;
   connect() and disconnect() take a signal name or signature and a block
-  or callable. Ruby runs only on the thread that started it, and the
-  signal handlers it would install stay with the application. A script
-  that recurses through the application gets SystemStackError before
-  the stack runs out. The safelevel option is gone with $SAFE, as is
-  the QtRuby bridge.
+  or callable. Ruby runs only on the thread that started it. The
+  signal handlers it installs for SIGINT, SIGTERM and their like go
+  back to the application at once; those for SIGSEGV, SIGBUS and
+  SIGILL stay with Ruby unless the crashHandlers option of the
+  interpreter is switched off with InterpreterInfo::setOption(), which
+  is new. A script that recurses through the application gets
+  SystemStackError before the stack runs out. The safelevel option is
+  gone with $SAFE, as is the QtRuby bridge.
 * Python and Ruby raise OverflowError and RangeError for a number
   beyond the range of the integer parameter or property it is passed
   for.
