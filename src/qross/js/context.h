@@ -8,9 +8,10 @@
 #pragma once
 
 #include <memory>
+#include <QtCore/QList>
+#include <QtQml/QJSValue>
 #include "../core/context.h"
 
-class QJSValue;
 class QQmlEngine;
 
 namespace Qross
@@ -24,9 +25,11 @@ namespace Qross
      * among them) and the objects of the script, each with the keys of its
      * enums as properties.
      *
-     * The connections of \a AutoConnectSignals go with the engine and call
-     * their handlers on its thread. A script cannot undo them with
-     * disconnect(), since they are not made with the handler alone. A
+     * The connections of \a AutoConnectSignals are removed with the
+     * engine. Until then a script undoes one with disconnect() and the
+     * handler, as in the other languages, unless the sender lives on
+     * another thread: that connection goes through an object of the
+     * engine, which brings the handler to the thread of the engine. A
      * connection a script makes itself with connect() is the engine's
      * own: given no receiver object, Qt ties it to the sender, calls the
      * handler on the thread of the sender and leaves the connection
@@ -46,7 +49,15 @@ namespace Qross
     {
         Q_OBJECT
 
+        /// A connection of \a AutoConnectSignals made with the handler alone, which the engine does not remove.
+        struct Connection
+        {
+            QJSValue signal;
+            QJSValue handler;
+        };
+
         std::unique_ptr<QQmlEngine> m_engine;
+        QList<Connection> m_connections;
     public:
         JsContext(Interpreter* interpreter, Script* script);
         ~JsContext() override;
@@ -67,5 +78,6 @@ namespace Qross
         QQmlEngine& createEngine();
         void publish(QJSValue& global, const QString& name, QObject* object);
         void connectSignals(QQmlEngine& engine);
+        void disconnectSignals();
     };
 }

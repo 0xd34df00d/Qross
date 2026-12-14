@@ -381,6 +381,48 @@ private Q_SLOTS:
         Q_EMIT local.fired(3);
     }
 
+    void letsScriptsUndoAutomaticConnections()
+    {
+        Host local;
+        const auto script = run(R"js(
+            var got = [];
+            function fired(n) { got.push(n); Local.fired.disconnect(fired); }
+        )js",
+            &local, Qross::AutoConnectSignals);
+        QVERIFY2(!script->error(), describe(*script).constData());
+        QCOMPARE(local.listeners(), 1);
+        Q_EMIT local.fired(1);
+        QCOMPARE(local.listeners(), 0);
+        Q_EMIT local.fired(2);
+        QCOMPARE(script->evaluate("got")->toList(), QVariantList({ 1 }));
+    }
+
+    void dropsConnectionsOfInterruptedEngines()
+    {
+        Host local;
+        const auto script = run("function fired(n) {}", &local, Qross::AutoConnectSignals);
+        QVERIFY2(!script->error(), describe(*script).constData());
+        QObject* engine = nullptr;
+        QVERIFY(QMetaObject::invokeMethod(script->context(), "engine", Q_RETURN_ARG(QObject*, engine)));
+        auto* const jsEngine = qobject_cast<QJSEngine*>(engine);
+        QVERIFY(jsEngine);
+
+        jsEngine->setInterrupted(true);
+        script->reset();
+        QCOMPARE(local.listeners(), 0);
+    }
+
+    void forgetsSendersThatDieFirst()
+    {
+        QTest::failOnWarning();
+        auto local = std::make_unique<Host>();
+        const auto script = run("function fired(n) {}", local.get(), Qross::AutoConnectSignals);
+        QVERIFY2(!script->error(), describe(*script).constData());
+        local.reset();
+        script->reset();
+        QVERIFY2(script->run(), describe(*script).constData());
+    }
+
     void deliversSignalsOfSendersOnOtherThreads()
     {
         QThread thread;

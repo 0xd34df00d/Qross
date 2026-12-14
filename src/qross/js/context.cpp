@@ -6,6 +6,7 @@
  **********************************************************************/
 
 #include "context.h"
+#include <utility>
 #include <QtCore/QMetaEnum>
 #include <QtCore/QMetaMethod>
 #include <QtCore/QSet>
@@ -33,7 +34,10 @@ JsContext::JsContext(Interpreter* interpreter, Script* script)
 {
 }
 
-JsContext::~JsContext() = default;
+JsContext::~JsContext()
+{
+    disconnectSignals();
+}
 
 QObject* JsContext::engine()
 {
@@ -47,6 +51,7 @@ QQmlEngine& JsContext::ensureEngine()
 
 QQmlEngine& JsContext::createEngine()
 {
+    disconnectSignals();
     m_engine = std::make_unique<QQmlEngine>();
     if (script()->option(QStringLiteral("qml"), true).toBool())
         importQtQml(*m_engine);
@@ -102,12 +107,12 @@ std::expected<void, Error> JsContext::execute()
 void JsContext::connectSignals(QQmlEngine& engine)
 {
     const QJSValue global = engine.globalObject();
-    // The engine ties a connection to the receiver object it is given and, given none, to the sender, where it
-    // stays behind once the engine is gone. This receiver goes with the engine and lives on its thread, so it
-    // also brings the signals of senders on other threads here. The handler runs with the global object as
-    // this, as it does without a receiver.
-    const QJSValue receiver = engine.newQObject(new QObject(&engine));
-    const QJSValue bind = engine.evaluate(QStringLiteral("(function(handler, global) { return function() { return handler.apply(global, arguments); }; })"));
+    // A connection made with the handler alone is one the script can undo with disconnect(handler), but Qt calls
+    // such a handler on the thread of the sender. A sender on another thread is therefore connected to a
+    // receiver, an object that lives on the thread of the engine and goes with it, connections included. The
+    // adapter gives the handler the global object as this, which it has without a receiver.
+    QJSValue receiver;
+    QJSValue adapt;
     for (const Published& published : script()->publishedObjects())
     {
         if (!(published.options & AutoConnectSignals))
@@ -128,10 +133,29 @@ void JsContext::connectSignals(QQmlEngine& engine)
             if (!handler.isCallable() || connected.contains(name))
                 continue;
             connected.insert(name);
-            QJSValue signal = wrapper.property(name);
-            signal.property(QStringLiteral("connect")).callWithInstance(signal, { receiver, bind.call({ handler, global }) });
+            const QJSValue signal = wrapper.property(name);
+            const QJSValue connect = signal.property(QStringLiteral("connect"));
+            if (sender->thread() == engine.thread())
+            {
+                connect.callWithInstance(signal, { handler });
+                m_connections << Connection { signal, handler };
+                continue;
+            }
+            if (receiver.isUndefined())
+            {
+                receiver = engine.newQObject(new QObject(&engine));
+                adapt = engine.evaluate(QStringLiteral("(function(handler, global) { return function() { return handler.apply(global, arguments); }; })"));
+            }
+            connect.callWithInstance(signal, { receiver, adapt.call({ handler, global }) });
         }
     }
+}
+
+void JsContext::disconnectSignals()
+{
+    // Qt ties a connection made with the handler alone to the sender, where it would stay once the engine is gone.
+    for (const Connection& connection : std::exchange(m_connections, {}))
+        connection.signal.property(QStringLiteral("disconnect")).callWithInstance(connection.signal, { connection.handler });
 }
 
 std::expected<QStringList, Error> JsContext::functionNames()

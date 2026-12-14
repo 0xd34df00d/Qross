@@ -138,10 +138,13 @@ Player.connect(:finished) { |code| Player.play("next.ogg") }
 A function defined at the top level of the script and named like a signal
 of an object published with `AutoConnectSignals` is connected to that
 signal once the script has run, in all three languages. The connections a
-script makes, by either route, last until its next run or its destruction.
-JavaScript's own `connect()` is an exception in one respect: Qt ties such
-a connection to the sender, so past that point it calls nothing but stays
-on the sender until that is destroyed.
+script makes, by either route, last until its next run or its destruction,
+and the script can undo either kind earlier with the `disconnect()` of its
+language. JavaScript differs in two respects. Qt ties a connection made
+with JavaScript's own `connect()` to the sender, so past that point it
+calls nothing but stays on the sender until that is destroyed. And an
+automatic connection to an object on another thread cannot be undone from
+the script.
 
 | C++                       | JavaScript                        | Python                 | Ruby                      |
 | ------------------------- | --------------------------------- | ---------------------- | ------------------------- |
