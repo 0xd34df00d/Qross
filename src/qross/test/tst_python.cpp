@@ -12,7 +12,10 @@
 #include <optional>
 #include <thread>
 #include <QtCore/QCoreApplication>
+#include <QtCore/QPoint>
 #include <QtCore/QPointer>
+#include <QtCore/QRect>
+#include <QtCore/QSize>
 #include <QtCore/QStringListModel>
 #include <QtTest/QTest>
 
@@ -69,10 +72,12 @@ class Host : public QObject
     Q_OBJECT
     Q_PROPERTY(QStringList names READ names WRITE setNames)
     Q_PROPERTY(QVariant value MEMBER m_value)
+    Q_PROPERTY(int number MEMBER m_number)
 
     Qross::Object::Ptr m_kept;
     QVariantList m_seen;
     QVariant m_value;
+    int m_number = 17;
     std::function<QVariant()> m_task;
     int m_opaqueCalls = 0;
     QStringList m_names { QStringLiteral("alpha"), QStringLiteral("beta") };
@@ -108,6 +113,15 @@ public Q_SLOTS:
     Qross::Object::Ptr same(Qross::Object::Ptr object) { return object; }
     QVariant echo(const QVariant& value) { return value; }
     int integer(int value) { return value; }
+    uint unsignedInteger(uint value) { return value; }
+    short shortInteger(short value) { return value; }
+    qlonglong signedLongLong(qlonglong value) { return value; }
+    qulonglong unsignedLongLong(qulonglong value) { return value; }
+    QList<int> integers(const QList<int>& values) { return values; }
+    Mode mode(Mode mode) { return mode; }
+    QPoint point(const QPoint& value) { return value; }
+    QSize size(const QSize& value) { return value; }
+    QRect rect(const QRect& value) { return value; }
     QString text(const QString& value) { return value; }
     int rows(QAbstractItemModel* model) { return model ? model->rowCount() : -1; }
     Coin coin(int value) { return { value }; }
@@ -690,6 +704,66 @@ for call in (lambda: Global.spend(purse), lambda: Global.integer(purse), lambda:
         QVERIFY2(!script->error(), describe(*script).constData());
         const QVariantList expected { QStringLiteral("Purse"), 5, QStringLiteral("cannot pass a Purse as Token"), QStringLiteral("cannot pass a Purse as int"), QStringLiteral("cannot pass a Purse as QString"), QStringLiteral("expected QAbstractItemModel*, got Purse") };
         QCOMPARE(script->evaluate("results")->toList(), expected);
+    }
+
+    void refusesNumbersBeyondRange()
+    {
+        const auto script = run("nan = float('nan')\ninfinity = float('inf')");
+        QVERIFY2(!script->error(), describe(*script).constData());
+        const QList<std::pair<QByteArray, QString>> refused {
+            { "Global.integer(2**31)", QStringLiteral("int") },
+            { "Global.integer(-2**31 - 1)", QStringLiteral("int") },
+            { "Global.integer(2**100)", QStringLiteral("int") },
+            { "Global.unsignedInteger(2**32)", QStringLiteral("uint") },
+            { "Global.unsignedInteger(-1)", QStringLiteral("uint") },
+            { "Global.shortInteger(70000)", QStringLiteral("short") },
+            { "Global.signedLongLong(2**63)", QStringLiteral("qlonglong") },
+            { "Global.signedLongLong(-2**63 - 1)", QStringLiteral("qlonglong") },
+            { "Global.unsignedLongLong(2**64)", QStringLiteral("qulonglong") },
+            { "Global.unsignedLongLong(-1)", QStringLiteral("qulonglong") },
+            { "Global.mode(2**40)", QStringLiteral("Host::Mode") },
+            { "Global.integers([1, 2**40])", QStringLiteral("int") },
+            { "Global.number = 2**40", QStringLiteral("int") },
+            { "Global.setProperty('number', 2**40)", QStringLiteral("int") },
+            { "Global.integer(1e100)", QStringLiteral("int") },
+            { "Global.integer(2147483647.5)", QStringLiteral("int") },
+            { "Global.integer(nan)", QStringLiteral("int") },
+            { "Global.integer(infinity)", QStringLiteral("int") },
+            { "Global.unsignedInteger(-1.0)", QStringLiteral("uint") },
+            { "Global.integer('99999999999')", QStringLiteral("int") },
+            { "Global.integer(b'99999999999')", QStringLiteral("int") },
+        };
+        for (const auto& [expression, type] : refused)
+        {
+            const auto result = script->evaluate(expression);
+            QVERIFY2(!result, expression.constData());
+            QCOMPARE(result.error().message, QStringLiteral("OverflowError: number beyond the range of %1").arg(type));
+        }
+        for (const QByteArray& expression : { "Global.point((2**100, 0))", "Global.size((0, 2**31))", "Global.rect((0, 0, 2**100, 1))", "Global.point((nan, 0))", "Global.point((infinity, 0))" })
+        {
+            const auto result = script->evaluate(expression);
+            QVERIFY2(!result, expression.constData());
+            QVERIFY2(result.error().message.startsWith(QStringLiteral("TypeError")), qPrintable(result.error().message));
+        }
+        QCOMPARE(m_global.property("number").toInt(), 17);
+
+        const auto boundaries = script->evaluate(R"py([
+Global.integer(-2**31) == -2**31,
+Global.integer(2**31 - 1) == 2**31 - 1,
+Global.unsignedInteger(2**32 - 1) == 2**32 - 1,
+Global.shortInteger(-2**15) == -2**15,
+Global.signedLongLong(-2**63) == -2**63,
+Global.signedLongLong(2**63 - 1) == 2**63 - 1,
+Global.unsignedLongLong(2**64 - 1) == 2**64 - 1,
+Global.mode(2) == 2,
+Global.integers([-2**31, 2**31 - 1]) == [-2**31, 2**31 - 1],
+Global.integer(2147483647.4) == 2**31 - 1,
+Global.integer('42') == 42,
+Global.point((-2**31, 2**31 - 1)) == (-2**31, 2**31 - 1),
+Global.point((1.5, -1.5)) == (1, -1),
+])py");
+        QVERIFY2(boundaries, describe(*script).constData());
+        QCOMPARE(boundaries->toList(), QVariantList(13, true));
     }
 
     void registersModules()

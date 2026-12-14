@@ -5,6 +5,7 @@ set(qrosscore_SRCS
     script.cpp
     manager.cpp
     metafunction.cpp
+    number.cpp
     object.cpp
     published.cpp
 )
@@ -16,6 +17,7 @@ set(qrosscore_HEADERS
     wrapperinterface.h
     metatype.h
     metafunction.h
+    number.h
     interpreter.h
     context.h
     script.h

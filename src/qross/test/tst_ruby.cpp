@@ -113,6 +113,8 @@ public Q_SLOTS:
     uint unsignedInteger(uint value) { return value; }
     qlonglong signedLongLong(qlonglong value) { return value; }
     qulonglong unsignedLongLong(qulonglong value) { return value; }
+    QList<int> integers(const QList<int>& values) { return values; }
+    Mode mode(Mode mode) { return mode; }
     QPoint point(const QPoint& value) { return value; }
     QSize size(const QSize& value) { return value; }
     QRect rect(const QRect& value) { return value; }
@@ -559,32 +561,43 @@ def far = Date.new(2**40, 1, 1)
         QCOMPARE(script->evaluate("Global.echo(Time.at(0).utc).year")->toInt(), 1970);
     }
 
-    void refusesOutOfRangeIntegers()
+    void refusesNumbersBeyondRange()
     {
         const auto script = run("nil");
         QVERIFY2(!script->error(), describe(*script).constData());
-        const QList<QByteArray> expressions {
-            "Global.integer(2**31)",
-            "Global.integer(-2**31 - 1)",
-            "Global.integer(2**100)",
-            "Global.unsignedInteger(2**32)",
-            "Global.unsignedInteger(-1)",
-            "Global.signedLongLong(2**63)",
-            "Global.signedLongLong(-2**63 - 1)",
-            "Global.unsignedLongLong(2**64)",
-            "Global.unsignedLongLong(-1)",
-            "Global.number = 2**100",
-            "Global.setProperty('number', 2**100)",
-            "Global.point([2**100, 0])",
-            "Global.size([0, 2**31])",
-            "Global.rect([0, 0, 2**100, 1])",
-            "Global.point([Float::NAN, 0])",
-            "Global.point([Float::INFINITY, 0])",
+        const QList<std::pair<QByteArray, QString>> refused {
+            { "Global.integer(2**31)", QStringLiteral("int") },
+            { "Global.integer(-2**31 - 1)", QStringLiteral("int") },
+            { "Global.integer(2**100)", QStringLiteral("int") },
+            { "Global.unsignedInteger(2**32)", QStringLiteral("uint") },
+            { "Global.unsignedInteger(-1)", QStringLiteral("uint") },
+            { "Global.signedLongLong(2**63)", QStringLiteral("qlonglong") },
+            { "Global.signedLongLong(-2**63 - 1)", QStringLiteral("qlonglong") },
+            { "Global.unsignedLongLong(2**64)", QStringLiteral("qulonglong") },
+            { "Global.unsignedLongLong(-1)", QStringLiteral("qulonglong") },
+            { "Global.mode(2**40)", QStringLiteral("Host::Mode") },
+            { "Global.integers([1, 2**40])", QStringLiteral("int") },
+            { "Global.number = 2**100", QStringLiteral("int") },
+            { "Global.setProperty('number', 2**100)", QStringLiteral("int") },
+            { "Global.integer(1e100)", QStringLiteral("int") },
+            { "Global.integer(2147483647.5)", QStringLiteral("int") },
+            { "Global.integer(Float::NAN)", QStringLiteral("int") },
+            { "Global.integer(Float::INFINITY)", QStringLiteral("int") },
+            { "Global.unsignedInteger(-1.0)", QStringLiteral("uint") },
+            { "Global.integer('99999999999')", QStringLiteral("int") },
+            { "Global.integer('99999999999'.b)", QStringLiteral("int") },
         };
-        for (const QByteArray& expression : expressions)
+        for (const auto& [expression, type] : refused)
         {
             const auto result = script->evaluate(expression);
             QVERIFY2(!result, expression.constData());
+            QCOMPARE(result.error().message, QStringLiteral("RangeError: number beyond the range of %1").arg(type));
+        }
+        for (const QByteArray& expression : { "Global.point([2**100, 0])", "Global.size([0, 2**31])", "Global.rect([0, 0, 2**100, 1])", "Global.point([Float::NAN, 0])", "Global.point([Float::INFINITY, 0])" })
+        {
+            const auto result = script->evaluate(expression);
+            QVERIFY2(!result, expression.constData());
+            QVERIFY2(result.error().message.startsWith(QStringLiteral("TypeError")), qPrintable(result.error().message));
         }
         QCOMPARE(m_global.property("number").toInt(), 17);
         const auto boundaries = script->evaluate(R"rb([
@@ -594,11 +607,15 @@ Global.unsignedInteger(2**32 - 1) == 2**32 - 1,
 Global.signedLongLong(-2**63) == -2**63,
 Global.signedLongLong(2**63 - 1) == 2**63 - 1,
 Global.unsignedLongLong(2**64 - 1) == 2**64 - 1,
+Global.mode(2) == 2,
+Global.integers([-2**31, 2**31 - 1]) == [-2**31, 2**31 - 1],
+Global.integer(2147483647.4) == 2**31 - 1,
+Global.integer('42') == 42,
 Global.point([-2**31, 2**31 - 1]) == [-2**31, 2**31 - 1],
 Global.point([1.5, -1.5]) == [1, -1],
 ])rb");
         QVERIFY2(boundaries, describe(*script).constData());
-        QCOMPARE(boundaries->toList(), QVariantList({ true, true, true, true, true, true, true, true }));
+        QCOMPARE(boundaries->toList(), QVariantList(12, true));
     }
 
     void refusesUnknownParameterTypes()

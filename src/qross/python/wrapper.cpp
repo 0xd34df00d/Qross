@@ -6,6 +6,7 @@
  **********************************************************************/
 
 #include "wrapper.h"
+#include <limits>
 #include <QtCore/QHash>
 #include <QtCore/QMetaMethod>
 #include <QtCore/QMetaProperty>
@@ -13,6 +14,7 @@
 #include <QtCore/QRect>
 #include <QtCore/QSequentialIterable>
 #include <QtCore/QVarLengthArray>
+#include "../core/number.h"
 #include "../core/object.h"
 #include "../core/wrapperinterface.h"
 #include "context.h"
@@ -100,7 +102,8 @@ namespace
         void* data() { return variant ? static_cast<void*>(&value) : value.data(); }
     };
 
-    bool numbers(PyObject* sequence, int count, double* out)
+    /// Reads \p count numbers from \p sequence; \p integral asks for numbers an int holds.
+    bool numbers(PyObject* sequence, int count, double* out, bool integral = false)
     {
         if (!PySequence_Check(sequence) || PyUnicode_Check(sequence) || PySequence_Size(sequence) != count)
         {
@@ -117,6 +120,9 @@ namespace
                 return false;
             }
             out[i] = PyFloat_AsDouble(number.get());
+            // False for a NaN as well.
+            if (integral && !(out[i] >= std::numeric_limits<int>::min() && out[i] <= std::numeric_limits<int>::max()))
+                return false;
         }
         return true;
     }
@@ -127,7 +133,7 @@ namespace
         switch (type.id())
         {
         case QMetaType::QSize:
-            if (numbers(object, 2, n))
+            if (numbers(object, 2, n, true))
                 argument.value = QSize(int(n[0]), int(n[1]));
             break;
         case QMetaType::QSizeF:
@@ -135,7 +141,7 @@ namespace
                 argument.value = QSizeF(n[0], n[1]);
             break;
         case QMetaType::QPoint:
-            if (numbers(object, 2, n))
+            if (numbers(object, 2, n, true))
                 argument.value = QPoint(int(n[0]), int(n[1]));
             break;
         case QMetaType::QPointF:
@@ -143,7 +149,7 @@ namespace
                 argument.value = QPointF(n[0], n[1]);
             break;
         case QMetaType::QRect:
-            if (numbers(object, 4, n))
+            if (numbers(object, 4, n, true))
                 argument.value = QRect(int(n[0]), int(n[1]), int(n[2]), int(n[3]));
             break;
         case QMetaType::QRectF:
@@ -213,6 +219,11 @@ namespace
         std::optional<QVariant> converted = toVariant(object);
         if (!converted)
             return false;
+        if (!fitsNumber(*converted, type))
+        {
+            PyErr_Format(PyExc_OverflowError, "number beyond the range of %s", type.name());
+            return false;
+        }
         if (converted->metaType() == type || converted->convert(type))
         {
             argument.value = *converted;

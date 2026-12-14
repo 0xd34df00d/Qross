@@ -7,8 +7,6 @@
  **********************************************************************/
 
 #include "wrapper.h"
-#include <climits>
-#include <cmath>
 #include <limits>
 #include <QtCore/QHash>
 #include <QtCore/QMetaMethod>
@@ -18,6 +16,7 @@
 #include <QtCore/QSequentialIterable>
 #include <QtCore/QSet>
 #include <QtCore/QVarLengthArray>
+#include "../core/number.h"
 #include "../core/object.h"
 #include "../core/wrapperinterface.h"
 #include "call.h"
@@ -105,47 +104,7 @@ namespace
         void* data() { return variant ? static_cast<void*>(&value) : value.data(); }
     };
 
-    bool fitsInteger(VALUE value, QMetaType type)
-    {
-        if (!RB_INTEGER_TYPE_P(value))
-            return true;
-        bool isUnsigned = false;
-        switch (type.id())
-        {
-        case QMetaType::UChar:
-        case QMetaType::UShort:
-        case QMetaType::UInt:
-        case QMetaType::ULong:
-        case QMetaType::ULongLong:
-            isUnsigned = true;
-            break;
-        case QMetaType::Char:
-            isUnsigned = !std::numeric_limits<char>::is_signed;
-            break;
-        case QMetaType::SChar:
-        case QMetaType::Short:
-        case QMetaType::Int:
-        case QMetaType::Long:
-        case QMetaType::LongLong:
-            break;
-        default:
-            if (!(type.flags() & QMetaType::IsEnumeration))
-                return true;
-            isUnsigned = type.flags() & QMetaType::IsUnsignedEnumeration;
-            break;
-        }
-
-        quint64 magnitude = 0;
-        const int sign = rb_integer_pack(value, &magnitude, 1, sizeof magnitude, 0, INTEGER_PACK_NATIVE_BYTE_ORDER);
-        if (sign < -1 || sign > 1)
-            return false;
-        const int bits = int(type.sizeOf()) * CHAR_BIT;
-        if (bits <= 0 || bits > 64)
-            return false;
-        const quint64 maximum = isUnsigned && bits == 64 ? std::numeric_limits<quint64>::max() : (quint64(1) << (bits - !isUnsigned)) - 1;
-        return sign < 0 ? !isUnsigned && magnitude <= maximum + 1 : magnitude <= maximum;
-    }
-
+    /// Reads \p count numbers from \p array; \p integral asks for numbers an int holds.
     bool numbers(VALUE array, long count, double* out, bool integral = false)
     {
         if (!RB_TYPE_P(array, T_ARRAY) || RARRAY_LEN(array) != count)
@@ -153,8 +112,6 @@ namespace
         for (long i = 0; i < count; ++i)
         {
             const VALUE item = rb_ary_entry(array, i);
-            if (integral && !fitsInteger(item, QMetaType::fromType<int>()))
-                return false;
             if (RB_FLOAT_TYPE_P(item))
                 out[i] = RFLOAT_VALUE(item);
             else if (FIXNUM_P(item))
@@ -163,7 +120,8 @@ namespace
                 out[i] = rb_big2dbl(item);
             else
                 return false;
-            if (integral && (!std::isfinite(out[i]) || out[i] < std::numeric_limits<int>::min() || out[i] > std::numeric_limits<int>::max()))
+            // False for a NaN as well.
+            if (integral && !(out[i] >= std::numeric_limits<int>::min() && out[i] <= std::numeric_limits<int>::max()))
                 return false;
         }
         return true;
@@ -255,12 +213,11 @@ namespace
         if (convertGeometry(value, type, argument))
             return {};
 
-        if (!fitsInteger(value, type))
-            return fail(rb_eRangeError, QStringLiteral("integer beyond the range of %1").arg(QString::fromLatin1(type.name())));
-
         auto converted = toVariant(value);
         if (!converted)
             return std::unexpected(converted.error());
+        if (!fitsNumber(*converted, type))
+            return fail(rb_eRangeError, QStringLiteral("number beyond the range of %1").arg(QString::fromLatin1(type.name())));
         if (converted->metaType() == type || converted->convert(type))
         {
             argument.value = std::move(*converted);

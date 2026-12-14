@@ -10,6 +10,10 @@ add_executable(tst_metafunction tst_metafunction.cpp)
 target_link_libraries(tst_metafunction PRIVATE Qross::Core Qt6::Test)
 add_test(NAME metafunction COMMAND tst_metafunction)
 
+add_executable(tst_number tst_number.cpp)
+target_link_libraries(tst_number PRIVATE Qross::Core Qt6::Test)
+add_test(NAME number COMMAND tst_number)
+
 add_executable(tst_script tst_script.cpp)
 target_link_libraries(tst_script PRIVATE Qross::Core Qt6::Test)
 add_test(NAME script COMMAND tst_script)

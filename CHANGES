@@ -80,6 +80,9 @@ Unreleased
   or callable. Ruby runs only on the thread that started it, and the
   signal handlers it would install stay with the application. The
   safelevel option is gone with $SAFE, as is the QtRuby bridge.
+* Python and Ruby raise OverflowError and RangeError for a number
+  beyond the range of the integer parameter or property it is passed
+  for.
 * Tests: a CTest suite with QtTest units for the core and each backend
   plus the unittest scripts run through qrosstest, which now fails on
   script errors. BUILD_TESTING, on by default, replaces KDE4_BUILD_TESTS.

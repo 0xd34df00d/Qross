@@ -161,6 +161,10 @@ offset from UTC both ways. An offset Qt cannot hold, beyond sixteen hours
 or, in Python, with a fraction of a second, arrives as UTC at the same
 instant.
 
+Python and Ruby refuse a number that the integer parameter or property
+it is passed for cannot hold, with `OverflowError` and `RangeError`,
+rather than let it wrap around.
+
 Objects stay owned by the application; a wrapper of an object that has
 been deleted raises an error when used. The JavaScript engine follows the
 QML ownership rules, so a parentless QObject returned from a slot becomes
