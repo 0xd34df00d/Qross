@@ -6,6 +6,10 @@ target_link_libraries(qrosstest PRIVATE Qross::Core Qt6::Widgets)
 add_executable(qrossstatic staticmanager.cpp)
 target_link_libraries(qrossstatic PRIVATE Qross::Core)
 
+add_executable(tst_manager tst_manager.cpp)
+target_link_libraries(tst_manager PRIVATE Qross::Core Qt6::Test)
+add_test(NAME manager COMMAND tst_manager)
+
 add_executable(tst_metafunction tst_metafunction.cpp)
 target_link_libraries(tst_metafunction PRIVATE Qross::Core Qt6::Test)
 add_test(NAME metafunction COMMAND tst_metafunction)

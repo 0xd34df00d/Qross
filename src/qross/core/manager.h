@@ -115,8 +115,14 @@ namespace Qross
          *
          * See also the \a WrapperInterface class.
          *
+         * The Manager owns the handler: it deletes it when another one is
+         * registered for \p typeName and when it is destroyed itself. A
+         * null \p handler removes the one the type has. Handlers are not
+         * to be replaced while a script may be converting a value of the
+         * type, which a script on another thread can be at any time.
+         *
          * \param typeName The custom type the handler should handle.
-         * \param handler Function that should be called to handle
+         * \param handler The handler that should be called to handle
          * a custom type.
          *
          * \since 4.2

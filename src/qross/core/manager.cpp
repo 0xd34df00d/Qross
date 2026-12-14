@@ -229,22 +229,29 @@ QList<Published> Manager::publishedObjects() const
 
 MetaTypeHandler* Manager::metaTypeHandler(const QByteArray& typeName) const
 {
-    return d->wrappers.contains(typeName) ? d->wrappers[typeName] : 0;
+    return d->wrappers.value(typeName);
 }
 
 void Manager::registerMetaTypeHandler(const QByteArray& typeName, MetaTypeHandler::FunctionPtr* handler)
 {
-    d->wrappers.insert(typeName, new MetaTypeHandler(handler));
+    registerMetaTypeHandler(typeName, new MetaTypeHandler(handler));
 }
 
 void Manager::registerMetaTypeHandler(const QByteArray& typeName, MetaTypeHandler::FunctionPtr2* handler)
 {
-    d->wrappers.insert(typeName, new MetaTypeHandler(handler));
+    registerMetaTypeHandler(typeName, new MetaTypeHandler(handler));
 }
 
 void Manager::registerMetaTypeHandler(const QByteArray& typeName, MetaTypeHandler* handler)
 {
-    d->wrappers.insert(typeName, handler);
+    if (!handler)
+    {
+        delete d->wrappers.take(typeName);
+        return;
+    }
+    MetaTypeHandler*& registered = d->wrappers[typeName];
+    if (registered != handler)
+        delete std::exchange(registered, handler);
 }
 
 bool Manager::hasHandlerAssigned(const QByteArray& typeName) const
