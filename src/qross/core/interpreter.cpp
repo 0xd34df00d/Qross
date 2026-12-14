@@ -22,11 +22,35 @@
 #include "script.h"
 #include "manager.h"
 
+#include <mutex>
+#include <QtCore/QLibrary>
+
 extern "C" {
 typedef void* (*def_interpreter_func)(int version, Qross::InterpreterInfo*);
 }
 
 using namespace Qross;
+
+namespace
+{
+    std::expected<Interpreter*, Error> load(InterpreterInfo* info, const QString& file)
+    {
+        const QString name = info->interpreterName();
+        qrossdebug(QString("Loading the interpreter library for %1").arg(name));
+
+        QLibrary library(file);
+        library.setLoadHints(QLibrary::ExportExternalSymbolsHint);
+        if (!library.load())
+            return std::unexpected(Error { QStringLiteral("The plugin of interpreter \"%1\" does not load: %2").arg(name, library.errorString()) });
+        const auto entry = reinterpret_cast<def_interpreter_func>(library.resolve("qrossinterpreter"));
+        if (!entry)
+            return std::unexpected(Error { QStringLiteral("The plugin of interpreter \"%1\", %2, has no entry function").arg(name, file) });
+        auto* const interpreter = static_cast<Interpreter*>(entry(QROSS_VERSION, info));
+        if (!interpreter)
+            return std::unexpected(Error { QStringLiteral("The plugin of interpreter \"%1\", %2, is built for another version of Qross").arg(name, file) });
+        return interpreter;
+    }
+}
 
 /*************************************************************************
  * InterpreterInfo
@@ -43,36 +67,36 @@ namespace Qross
         Manager* manager;
         /// The name the interpreter has. Could be something like "python" or "kjs".
         QString interpretername;
-        /// The function-pointer to the module factory function.
-        void* funcPtr;
+        /// The file of the plugin.
+        QString library;
         /// The file wildcard used to determinate extensions.
         QString wildcard;
         /// List of mimetypes this interpreter supports.
         QStringList mimetypes;
         /// The options with their defaults.
         QVariantMap options;
-        /// The \a Interpreter instance.
-        Interpreter* interpreter;
+        /// Lets the plugin be loaded once, whichever threads ask.
+        std::once_flag loading;
+        /// The \a Interpreter instance, null until the plugin is loaded, or why it did not load.
+        std::expected<Interpreter*, Error> interpreter = nullptr;
     };
 
 }
 
-InterpreterInfo::InterpreterInfo(Manager* manager, const QString& interpretername, void* funcPtr, const QString& wildcard, const QStringList& mimetypes, const QVariantMap& options)
+InterpreterInfo::InterpreterInfo(Manager* manager, const QString& interpretername, const QString& library, const QString& wildcard, const QStringList& mimetypes, const QVariantMap& options)
     : d(new Private())
 {
     d->manager = manager;
     d->interpretername = interpretername;
-    d->funcPtr = funcPtr;
+    d->library = library;
     d->wildcard = wildcard;
     d->mimetypes = mimetypes;
     d->options = options;
-    d->interpreter = 0;
 }
 
 InterpreterInfo::~InterpreterInfo()
 {
-    delete d->interpreter;
-    d->interpreter = 0;
+    delete d->interpreter.value_or(nullptr);
     delete d;
 }
 
@@ -111,36 +135,9 @@ const QVariant InterpreterInfo::optionValue(const QString& name, const QVariant&
     return d->options.value(name, defaultvalue);
 }
 
-Interpreter* InterpreterInfo::interpreter()
+std::expected<Interpreter*, Error> InterpreterInfo::interpreter()
 {
-    if (d->interpreter) // buffered
-        return d->interpreter;
-
-    // #ifdef QROSS_INTERPRETER_DEBUG
-    qrossdebug(QString("Loading the interpreter library for %1").arg(d->interpretername));
-    // #endif
-
-    // Get the extern "C" qrosspython_instance function.
-    def_interpreter_func interpreter_func = (def_interpreter_func)d->funcPtr;
-
-    // and execute the extern qrosspython_instance function.
-    d->interpreter = interpreter_func ? (Interpreter*)(interpreter_func)(QROSS_VERSION, this) : 0;
-
-    if (!d->interpreter)
-    {
-        // #ifdef QROSS_INTERPRETER_DEBUG
-        qrosswarning("Incompatible interpreter library.");
-        // #endif
-    }
-    else
-    {
-        // Job done. The library is loaded and our Interpreter* points
-        // to the external Qross::Python::Interpreter* instance.
-        // #ifdef QROSS_INTERPRETER_DEBUG
-        qrossdebug("Successfully loaded Interpreter instance from library.");
-        // #endif
-    }
-
+    std::call_once(d->loading, [this] { d->interpreter = load(this, d->library); });
     return d->interpreter;
 }
 

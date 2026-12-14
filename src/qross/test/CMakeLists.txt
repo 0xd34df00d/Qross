@@ -9,6 +9,7 @@ target_link_libraries(qrossstatic PRIVATE Qross::Core)
 add_executable(tst_manager tst_manager.cpp)
 target_link_libraries(tst_manager PRIVATE Qross::Core Qt6::Test)
 add_test(NAME manager COMMAND tst_manager)
+qross_set_test_environment(manager)
 
 add_executable(tst_metafunction tst_metafunction.cpp)
 target_link_libraries(tst_metafunction PRIVATE Qross::Core Qt6::Test)

@@ -4,7 +4,12 @@
  **********************************************************************/
 
 #include <qross/core/manager.h>
+#include <qross/core/script.h>
 #include <memory>
+#include <QtCore/QFile>
+#include <QtCore/QRegularExpression>
+#include <QtCore/QScopeGuard>
+#include <QtCore/QTemporaryDir>
 #include <QtTest/QTest>
 
 namespace
@@ -25,6 +30,20 @@ namespace
     QVariant nothing(void*)
     {
         return {};
+    }
+
+    /// The interpreter plugins among the libraries this process has loaded, as /proc lists them.
+    QStringList loadedPlugins()
+    {
+        QStringList plugins;
+        QFile maps(QStringLiteral("/proc/self/maps"));
+        if (!maps.open(QIODevice::ReadOnly))
+            return plugins;
+        const QByteArray libraries = maps.readAll();
+        for (const char* const plugin : { QROSS_PYTHON_LIBRARY, QROSS_RUBY_LIBRARY, QROSS_JAVASCRIPT_LIBRARY })
+            if (libraries.contains(plugin))
+                plugins << QString::fromLatin1(plugin);
+        return plugins;
     }
 }
 
@@ -62,6 +81,60 @@ private Q_SLOTS:
             QCOMPARE(alive, 1);
         }
         QCOMPARE(alive, 0);
+    }
+
+    void reportsPluginsThatDoNotLoad()
+    {
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        const QString file = directory.filePath(QStringLiteral(QROSS_RUBY_LIBRARY QROSS_PLUGIN_SUFFIX));
+        QFile plugin(file);
+        QVERIFY(plugin.open(QIODevice::WriteOnly));
+        plugin.write("not a library");
+        plugin.close();
+
+        const bool wasSet = qEnvironmentVariableIsSet("QROSS_PLUGIN_PATH");
+        const QByteArray paths = qgetenv("QROSS_PLUGIN_PATH");
+        const auto restore = qScopeGuard([wasSet, paths] {
+            if (wasSet)
+                qputenv("QROSS_PLUGIN_PATH", paths);
+            else
+                qunsetenv("QROSS_PLUGIN_PATH");
+        });
+        qputenv("QROSS_PLUGIN_PATH", QFile::encodeName(directory.path()));
+
+        Qross::Manager manager;
+        QVERIFY(manager.interpreters().contains(QStringLiteral("ruby")));
+        QVERIFY(manager.hasInterpreter(QStringLiteral("ruby")));
+        QCOMPARE(manager.interpreterNameForFile(QStringLiteral("script.rb")), QStringLiteral("ruby"));
+
+        Qross::Script script(manager, { .source = Qross::Code { "1" }, .interpreter = QStringLiteral("ruby") });
+        const auto result = script.run();
+        QVERIFY(!result);
+        QVERIFY2(result.error().message.contains(QStringLiteral("\"ruby\"")), qPrintable(result.error().message));
+        QVERIFY2(result.error().message.contains(file), qPrintable(result.error().message));
+        QCOMPARE(script.run().error().message, result.error().message);
+
+        QTest::ignoreMessage(QtWarningMsg, QRegularExpression(QRegularExpression::escape(file)));
+        QVERIFY(!manager.interpreter(QStringLiteral("ruby")));
+    }
+
+    void loadsAPluginWhenItsInterpreterIsFirstUsed()
+    {
+#ifndef Q_OS_LINUX
+        QSKIP("Tells the libraries of the process from /proc");
+#endif
+        Qross::Manager manager;
+        const QStringList found = manager.interpreters();
+        if (found.isEmpty())
+            QSKIP("No interpreter plugin in the search paths");
+        QCOMPARE(loadedPlugins(), QStringList());
+
+        // JavaScript where there is a choice: it can serve again in this process once this Manager is gone.
+        const QString name = found.contains(QStringLiteral("javascript")) ? QStringLiteral("javascript") : found.first();
+        QVERIFY(manager.interpreter(name));
+        QCOMPARE(loadedPlugins().size(), 1);
+        QCOMPARE(manager.interpreter(name), manager.interpreter(name));
     }
 };
 

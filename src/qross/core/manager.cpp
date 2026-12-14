@@ -26,7 +26,6 @@
 #include <QtCore/QRegularExpression>
 #include <QtCore/QFileInfo>
 #include <QtCore/QDir>
-#include <QtCore/QLibrary>
 #include <QtCore/QCoreApplication>
 
 using namespace Qross;
@@ -69,38 +68,14 @@ namespace
         return paths;
     }
 
-    void* loadLibrary(const char* libname, const char* functionname)
+    /// \return the file of the plugin \p library in the first of \p paths that has it, or an empty string.
+    QString findPlugin(const QStringList& paths, const char* library)
     {
-        QLibrary lib;
-        lib.setLoadHints(QLibrary::ExportExternalSymbolsHint);
-
-        QStringList candidates;
-        for (const QString& dir : librarySearchPaths())
-            candidates << QDir(dir).filePath(QString::fromLatin1(libname));
-        candidates << QString::fromLatin1(libname);
-
-        for (const QString& candidate : candidates)
-        {
-            lib.setFileName(candidate);
-            if (lib.load())
-                break;
-        }
-
-        if (!lib.isLoaded())
-        {
-#ifdef QROSS_INTERPRETER_DEBUG
-            qrossdebug(QString("Library '%1' not available: %2").arg(QString::fromLatin1(libname), lib.errorString()));
-#endif
-            return nullptr;
-        }
-
-        auto* const function = lib.resolve(functionname);
-        if (!function)
-        {
-            qrosswarning(QString("Library '%1' does not export '%2'").arg(lib.fileName(), QString::fromLatin1(functionname)));
-            return nullptr;
-        }
-        return reinterpret_cast<void*>(function);
+        const QString file = QLatin1String(library) + QLatin1String(QROSS_PLUGIN_SUFFIX);
+        for (const QString& path : paths)
+            if (const QFileInfo candidate(QDir(path), file); candidate.isFile())
+                return candidate.absoluteFilePath();
+        return {};
     }
 }
 
@@ -110,49 +85,20 @@ Manager::Manager(QObject* parent)
 {
     setObjectName("Qross");
 
-#ifdef QROSS_PYTHON_LIBRARY
-    if (void* funcPtr = loadLibrary(QROSS_PYTHON_LIBRARY, "qrossinterpreter"))
-    {
-        d->interpreterinfos.insert("python",
-            new InterpreterInfo(this, "python",
-                funcPtr, // library
-                "*.py", // file filter-wildcard
-                QStringList() << "text/x-python" // mimetypes
-                ));
-    }
-#endif
+    // A plugin is only looked for here. Its InterpreterInfo loads it when the interpreter is first asked for,
+    // so that an application does not carry the runtimes of languages none of its scripts use.
+    const QStringList paths = librarySearchPaths();
+    const auto add = [&](const char* name, const char* library, const char* wildcard, const QStringList& mimetypes, const QVariantMap& options = {}) {
+        const QString file = findPlugin(paths, library);
+        if (!file.isEmpty())
+            d->interpreterinfos.insert(name, new InterpreterInfo(this, name, file, wildcard, mimetypes, options));
+    };
+    add("python", QROSS_PYTHON_LIBRARY, "*.py", { "text/x-python" });
+    add("ruby", QROSS_RUBY_LIBRARY, "*.rb", { "application/x-ruby", "text/x-ruby" });
+    add("javascript", QROSS_JAVASCRIPT_LIBRARY, "*.js *.es", { "text/javascript", "application/javascript", "application/ecmascript" }, { { QStringLiteral("qml"), true } });
+    d->aliases.insert("qtscript", "javascript");
 
-#ifdef QROSS_RUBY_LIBRARY
-    if (void* funcPtr = loadLibrary(QROSS_RUBY_LIBRARY, "qrossinterpreter"))
-    {
-        d->interpreterinfos.insert("ruby",
-            new InterpreterInfo(this, "ruby",
-                funcPtr, // library
-                "*.rb", // file filter-wildcard
-                QStringList() << "application/x-ruby" << "text/x-ruby" // mimetypes
-                ));
-    }
-#endif
-
-#ifdef QROSS_JAVASCRIPT_LIBRARY
-    if (void* funcPtr = loadLibrary(QROSS_JAVASCRIPT_LIBRARY, "qrossinterpreter"))
-    {
-        d->interpreterinfos.insert("javascript",
-            new InterpreterInfo(this, "javascript",
-                funcPtr, // library
-                "*.js *.es", // file filter-wildcard
-                QStringList() << "text/javascript" << "application/javascript" << "application/ecmascript", // mimetypes
-                QVariantMap { { QStringLiteral("qml"), true } } // options
-                ));
-        d->aliases.insert("qtscript", "javascript");
-    }
-#endif
-
-    // fill the list of supported interpreternames.
-    QHash<QString, InterpreterInfo*>::Iterator it(d->interpreterinfos.begin());
-    for (; it != d->interpreterinfos.end(); ++it)
-        if (it.value())
-            d->interpreters << it.key();
+    d->interpreters = d->interpreterinfos.keys();
     d->interpreters.sort();
 
     // publish ourself.
@@ -204,7 +150,13 @@ Interpreter* Manager::interpreter(const QString& name) const
         qrosswarning(QString("No such interpreter '%1'").arg(name));
         return nullptr;
     }
-    return info->interpreter();
+    const auto interpreter = info->interpreter();
+    if (!interpreter)
+    {
+        qrosswarning(interpreter.error().message);
+        return nullptr;
+    }
+    return *interpreter;
 }
 
 QStringList Manager::interpreters() const

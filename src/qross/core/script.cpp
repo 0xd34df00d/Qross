@@ -105,11 +105,11 @@ std::expected<Context*, Error> Script::ensureContext()
     for (const QString& name : m_config.options.keys())
         if (!info->hasOption(name))
             return std::unexpected(Error { QStringLiteral("No such option \"%1\" for interpreter \"%2\"").arg(name, m_config.interpreter) });
-    Interpreter* const interpreter = info->interpreter();
+    const auto interpreter = info->interpreter();
     if (!interpreter)
-        return std::unexpected(Error { QStringLiteral("Failed to load interpreter \"%1\"").arg(m_config.interpreter) });
+        return std::unexpected(interpreter.error());
 
-    auto context = interpreter->createContext(this);
+    auto context = (*interpreter)->createContext(this);
     if (!context)
         return std::unexpected(context.error());
     m_context = std::move(*context);

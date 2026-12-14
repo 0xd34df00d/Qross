@@ -51,8 +51,14 @@ Unreleased
   of building a metaobject per connection, so the core needs no private
   Qt headers. Backends get the arguments of a signal as QVariants.
 * Core: interpreter plugins are looked up in QROSS_PLUGIN_PATH, the
-  installation's library directory and Qt's library paths. Former
-  interpreter names remain valid as aliases; qtscript names javascript.
+  installation's library directory and Qt's library paths, and no
+  longer where only the dynamic linker would find them. A plugin is
+  loaded when its interpreter is first used; Kross loaded all of them
+  with the Manager. One that is found but does not load is listed, and
+  the script that needs it fails with the reason. InterpreterInfo takes
+  the file of the plugin, and its interpreter() returns the interpreter
+  or that reason. Former interpreter names remain valid as aliases;
+  qtscript names javascript.
 * JavaScript: the QtScript backend is replaced by one on QQmlEngine. The
   interpreter is called javascript and claims *.js and *.es. Scripts see
   the script as self, the manager as Qross and every published object

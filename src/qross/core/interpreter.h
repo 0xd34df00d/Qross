@@ -52,14 +52,15 @@ namespace Qross
          * \param interpretername The name of the interpreter. The name is
          * used internaly as unique identifier for the interpreter and
          * could be for example "python", "ruby" or "javascript".
-         * \param funcPtr A pointer to the entry function within the
-         * library. The entry function each interpreter-backend does
-         * provide looks like this;
+         * \param library The file of the plugin that implements the
+         * interpreter. It is loaded when interpreter() is first called.
+         * The entry function each interpreter-backend does provide
+         * looks like this;
          * \code
          * typedef void* (*def_interpreter_func)(int version, Qross::InterpreterInfo*);
          * \endcode
-         * The def_interpreter_func function will be used by Qross to load
-         * the interpreter's library. The passed version is used to be able
+         * The def_interpreter_func function will be used by Qross to
+         * create the interpreter. The passed version is used to be able
          * to versioning details and we use the QROSS_VERSION defined within
          * the qrossconfig.h file here.
          * \param wildcard File wildcard that identifies a by the interpreter
@@ -70,7 +71,7 @@ namespace Qross
          * here while Ruby defines "application/x-ruby" and Java "application/java".
          * \param options The options the backend declares, with their defaults.
          */
-        InterpreterInfo(Manager* manager, const QString& interpretername, void* funcPtr, const QString& wildcard, const QStringList& mimetypes, const QVariantMap& options = {});
+        InterpreterInfo(Manager* manager, const QString& interpretername, const QString& library, const QString& wildcard, const QStringList& mimetypes, const QVariantMap& options = {});
 
         /**
          * Destructor.
@@ -114,13 +115,12 @@ namespace Qross
 
         /**
          * \return the \a Interpreter instance this \a InterpreterInfo
-         * is the describer for. If the interpreter that implements the
-         * scripting backend isn't loaded yet, this method will trigger
-         * the loading of the interpreter's library. Note that this
-         * method may return NULL if there is no library for that
-         * interpreter installed or if the library is incompatible.
+         * is the describer for, or why there is none: its plugin does
+         * not load or is built for another version of Qross. The first
+         * call loads the plugin; what it finds stays the answer, so a
+         * plugin that failed is not tried again. Any thread may call.
          */
-        Interpreter* interpreter();
+        std::expected<Interpreter*, Error> interpreter();
     private:
         /// \internal d-pointer class.
         class Private;

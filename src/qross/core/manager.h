@@ -60,13 +60,13 @@ namespace Qross
         explicit Manager(QObject* parent = nullptr);
         ~Manager() override;
 
-        /// The names of the interpreters whose plugins were found, sorted.
+        /// The names of the interpreters whose plugins were found, sorted. Whether a plugin loads shows on first use.
         Q_INVOKABLE QStringList interpreters() const;
         /// \return whether \p name, or a former name such as "qtscript", names an interpreter.
         bool hasInterpreter(const QString& name) const;
         /// The description of the interpreter \p name, also under a former name, or nullptr.
         InterpreterInfo* interpreterInfo(const QString& name) const;
-        /// The interpreter \p name, loading its plugin on first use, or nullptr.
+        /// The interpreter \p name, loading its plugin on first use, or nullptr with a warning that says why.
         Interpreter* interpreter(const QString& name) const;
         /// The name of the interpreter whose file pattern matches \p file, or an empty string.
         QString interpreterNameForFile(const QString& file) const;

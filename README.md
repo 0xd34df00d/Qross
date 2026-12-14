@@ -48,7 +48,10 @@ Installing provides:
 
 Plugins are looked up in the directories listed in `QROSS_PLUGIN_PATH`,
 then in the installation's library directory, then in Qt's library paths.
-The tests of a build tree point the variable at its `plugins/` directory.
+The `Manager` only looks for the files; a plugin is loaded when a script
+first needs its interpreter, and if it does not load, that script fails
+with the reason. The tests of a build tree point the variable at its
+`plugins/` directory.
 
 ## From the application
 
