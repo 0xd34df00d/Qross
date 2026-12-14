@@ -8,7 +8,10 @@
 #include "variant.h"
 #include <datetime.h>
 #include <limits>
+#include <QtCore/QCborValue>
 #include <QtCore/QDateTime>
+#include <QtCore/QJsonDocument>
+#include <QtCore/QJsonValue>
 #include <QtCore/QRect>
 #include <QtCore/QTimeZone>
 #include <QtCore/QUrl>
@@ -222,6 +225,12 @@ PyObject* Qross::toPython(const QVariant& value)
             Py_RETURN_NONE;
         return PyTime_FromTime(time.hour(), time.minute(), time.second(), time.msec() * 1000);
     }
+    case QMetaType::QJsonValue:
+        return toPython(value.toJsonValue().toVariant());
+    case QMetaType::QJsonDocument:
+        return toPython(value.toJsonDocument().toVariant());
+    case QMetaType::QCborValue:
+        return toPython(value.value<QCborValue>().toVariant());
     default:
         break;
     }
@@ -246,10 +255,11 @@ PyObject* Qross::toPython(const QVariant& value)
         return wrapObject(*static_cast<QObject* const*>(value.constData()));
     if (type.flags() & QMetaType::IsEnumeration)
         return PyLong_FromLongLong(value.toLongLong());
-    if (value.canConvert<QVariantList>())
-        return fromList(value.toList());
-    if (value.canConvert<QVariantMap>())
-        return fromMap(value.toMap());
+    // canConvert() answers for the type; whether this value converts shows only when it does.
+    if (QVariant list = value; list.convert(QMetaType::fromType<QVariantList>()))
+        return fromList(list.toList());
+    if (QVariant map = value; map.convert(QMetaType::fromType<QVariantMap>()))
+        return fromMap(map.toMap());
 
     PyErr_Format(PyExc_TypeError, "cannot convert a value of type %s to Python", type.name());
     return nullptr;

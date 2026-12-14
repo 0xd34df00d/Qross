@@ -13,9 +13,12 @@
 #include <functional>
 #include <optional>
 #include <thread>
+#include <QtCore/QCborValue>
 #include <QtCore/QCoreApplication>
 #include <QtCore/QDate>
 #include <QtCore/QFile>
+#include <QtCore/QJsonDocument>
+#include <QtCore/QJsonValue>
 #include <QtCore/QPoint>
 #include <QtCore/QPointer>
 #include <QtCore/QRect>
@@ -37,6 +40,13 @@ struct Coin
     int value;
 };
 Q_DECLARE_METATYPE(Coin)
+
+/// Converts to a list unless its height is negative.
+struct Pile
+{
+    int height;
+};
+Q_DECLARE_METATYPE(Pile)
 
 // Never defined, so that the metatype system does not know Opaque*.
 struct Opaque;
@@ -109,6 +119,9 @@ public Q_SLOTS:
     bool isNull(Qross::Object::Ptr object) { return object.isNull(); }
     Qross::Object::Ptr same(Qross::Object::Ptr object) { return object; }
     QVariant echo(const QVariant& value) { return value; }
+    QJsonValue json(const QVariant& value) { return QJsonValue::fromVariant(value); }
+    QJsonDocument document(const QVariant& value) { return QJsonDocument::fromVariant(value); }
+    QCborValue cbor(const QVariant& value) { return QCborValue::fromVariant(value); }
     int integer(int value) { return value; }
     uint unsignedInteger(uint value) { return value; }
     qlonglong signedLongLong(qlonglong value) { return value; }
@@ -121,6 +134,7 @@ public Q_SLOTS:
     QString text(const QString& value) { return value; }
     int rows(QAbstractItemModel* model) { return model ? model->rowCount() : -1; }
     Coin coin(int value) { return { value }; }
+    Pile pile(int height) { return { height }; }
     int worth(Coin coin) { return coin.value; }
     int spend(Token token) { return token.number; }
     void opaque(Opaque*) { ++m_opaqueCalls; }
@@ -727,6 +741,43 @@ nil
         const auto recovered = script->call(QStringLiteral("same"), { QDate(2026, 1, 2) });
         QVERIFY2(recovered, describe(*script).constData());
         QCOMPARE(recovered->toDate(), QDate(2026, 1, 2));
+    }
+
+    void unwrapsJsonValues()
+    {
+        const auto script = run(R"rb(
+checks = [
+  Global.json('text') == 'text',
+  Global.json(1.5) == 1.5,
+  Global.json(true) == true,
+  Global.json(nil).nil?,
+  Global.json([1, 'a']) == [1, 'a'],
+  Global.json({ 'k' => [1] }) == { 'k' => [1] },
+  Global.document([1, 'a']) == [1, 'a'],
+  Global.document({ 'k' => [1] }) == { 'k' => [1] },
+  Global.cbor('text') == 'text',
+  Global.cbor([1, 'a']) == [1, 'a'],
+  Global.cbor({ 'k' => [1] }) == { 'k' => [1] },
+]
+)rb");
+        QVERIFY2(!script->error(), describe(*script).constData());
+        QCOMPARE(script->evaluate("checks")->toList(), QVariantList(11, true));
+    }
+
+    void convertsContainersThatConvert()
+    {
+        if (!QMetaType::hasRegisteredConverterFunction<Pile, QVariantList>())
+            QMetaType::registerConverter<Pile, QVariantList>([](const Pile& pile) -> std::optional<QVariantList> {
+                if (pile.height < 0)
+                    return std::nullopt;
+                return QVariantList(pile.height, QStringLiteral("coin"));
+            });
+        const auto script = run("pile = Global.pile(2)");
+        QVERIFY2(!script->error(), describe(*script).constData());
+        QCOMPARE(script->evaluate("pile")->toStringList(), QStringList(2, QStringLiteral("coin")));
+        const auto failed = script->evaluate("Global.pile(-1)");
+        QVERIFY(!failed);
+        QCOMPARE(failed.error().message, QStringLiteral("TypeError: cannot convert a value of type Pile to Ruby"));
     }
 
     void keepsTimeZones()

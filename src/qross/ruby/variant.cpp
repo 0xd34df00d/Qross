@@ -9,7 +9,10 @@
 #include "variant.h"
 #include <climits>
 #include <limits>
+#include <QtCore/QCborValue>
 #include <QtCore/QDateTime>
+#include <QtCore/QJsonDocument>
+#include <QtCore/QJsonValue>
 #include <QtCore/QRect>
 #include <QtCore/qnumeric.h>
 #include <QtCore/QTimeZone>
@@ -349,6 +352,12 @@ Result Qross::toRuby(const QVariant& value)
         const QTime time = value.toTime();
         return time.isValid() ? fromString(time.toString(Qt::ISODateWithMs)) : Qnil;
     }
+    case QMetaType::QJsonValue:
+        return toRuby(value.toJsonValue().toVariant());
+    case QMetaType::QJsonDocument:
+        return toRuby(value.toJsonDocument().toVariant());
+    case QMetaType::QCborValue:
+        return toRuby(value.value<QCborValue>().toVariant());
     default:
         break;
     }
@@ -373,10 +382,11 @@ Result Qross::toRuby(const QVariant& value)
         return wrapObject(*static_cast<QObject* const*>(value.constData()));
     if (type.flags() & QMetaType::IsEnumeration)
         return LL2NUM(value.toLongLong());
-    if (value.canConvert<QVariantList>())
-        return fromList(value.toList());
-    if (value.canConvert<QVariantMap>())
-        return fromMap(value.toMap());
+    // canConvert() answers for the type; whether this value converts shows only when it does.
+    if (QVariant list = value; list.convert(QMetaType::fromType<QVariantList>()))
+        return fromList(list.toList());
+    if (QVariant map = value; map.convert(QMetaType::fromType<QVariantMap>()))
+        return fromMap(map.toMap());
 
     return fail(rb_eTypeError, QStringLiteral("cannot convert a value of type %1 to Ruby").arg(QString::fromLatin1(type.name())));
 }
