@@ -27,6 +27,12 @@ using namespace Qross;
 
 namespace
 {
+    MetaTypeHandler* handlerOf(QMetaType type)
+    {
+        const Manager* const manager = pythonManager();
+        return manager ? manager->metaTypeHandler(type.name()) : nullptr;
+    }
+
     void importDateTime()
     {
         if (!PyDateTimeAPI)
@@ -263,12 +269,6 @@ PyObject* Qross::toPython(const QVariant& value)
 
     PyErr_Format(PyExc_TypeError, "cannot convert a value of type %s to Python", type.name());
     return nullptr;
-}
-
-MetaTypeHandler* Qross::handlerOf(QMetaType type)
-{
-    const Manager* const manager = pythonManager();
-    return manager ? manager->metaTypeHandler(type.name()) : nullptr;
 }
 
 std::optional<QVariant> Qross::toVariant(PyObject* object)

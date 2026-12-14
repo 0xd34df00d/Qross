@@ -222,7 +222,8 @@ public:
         Q_ASSERT(obj);
         setObjectName(QString("%1_wrapper").arg(obj->objectName()).toLatin1());
     }
-    void* wrappedObject() const { return parent(); }
+    QMetaType wrappedType() const override { return QMetaType::fromType<OtherObject*>(); }
+    void* wrappedObject() const override { return parent(); }
 public Q_SLOTS:
     QObject* parentObject() const { return parent(); }
 };

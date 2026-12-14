@@ -199,9 +199,8 @@ namespace
                 argument.value = QVariant(type, &wrapped);
                 return true;
             }
-            // Nothing tells what a WrapperInterface wraps, so it stands in only for a type the Manager has a handler for.
-            auto* const interface = handlerOf(type) ? dynamic_cast<WrapperInterface*>(wrapped) : nullptr;
-            if (!interface)
+            const auto* const interface = dynamic_cast<const WrapperInterface*>(wrapped);
+            if (!interface || interface->wrappedType() != type)
             {
                 if (expectsObject)
                     PyErr_Format(PyExc_TypeError, "expected %s, got %s", type.name(), wrapped->metaObject()->className());

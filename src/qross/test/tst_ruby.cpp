@@ -57,6 +57,7 @@ class StandIn
 {
     Q_OBJECT
 public:
+    QMetaType wrappedType() const override { return QMetaType::fromType<StandIn*>(); }
     void* wrappedObject() const override { return const_cast<StandIn*>(this); }
 };
 
@@ -75,7 +76,27 @@ public:
     {
     }
 
+    QMetaType wrappedType() const override { return QMetaType::fromType<Coin>(); }
     void* wrappedObject() const override { return const_cast<Coin*>(&m_coin); }
+};
+
+/// Wraps a Token, a type the tests register no handler for.
+class Ticket
+    : public QObject
+    , public Qross::WrapperInterface
+{
+    Q_OBJECT
+
+    Token m_token;
+public:
+    Ticket(Token token, QObject* parent)
+        : QObject(parent)
+        , m_token(token)
+    {
+    }
+
+    QMetaType wrappedType() const override { return QMetaType::fromType<Token>(); }
+    void* wrappedObject() const override { return const_cast<Token*>(&m_token); }
 };
 
 /// Wrapped by one test only, so that this test sees its Ruby class made.
@@ -145,6 +166,7 @@ public Q_SLOTS:
     Pile pile(int height) { return { height }; }
     int worth(Coin coin) { return coin.value; }
     int spend(Token token) { return token.number; }
+    QObject* ticket(int number) { return new Ticket({ number }, this); }
     void opaque(Opaque*) { ++m_opaqueCalls; }
     int either(Opaque*) { return ++m_opaqueCalls; }
     int either(int value) { return value; }
@@ -760,23 +782,26 @@ end
         QCOMPARE(m_global.opaqueCalls(), 0);
     }
 
-    void takesWrappersOnlyForHandledTypes()
+    void takesWrappersForTheTypeTheyWrap()
     {
         m_manager->registerMetaTypeHandler(QMetaType::fromType<Coin>().name(), [](void* coin) -> QVariant {
             return QVariant::fromValue<QObject*>(new Purse(*static_cast<const Coin*>(coin), QCoreApplication::instance()));
         });
+        QVERIFY(!m_manager->hasHandlerAssigned(QMetaType::fromType<Token>().name()));
         const auto script = run("nil");
         QVERIFY2(!script->error(), describe(*script).constData());
         const auto results = script->evaluate(R"rb(
 purse = Global.coin(5)
-[purse.className, Global.worth(purse)] + [:spend, :integer, :text, :rows].map do |method|
-  Global.send(method, purse)
+ticket = Global.ticket(9)
+calls = [[:worth, ticket], [:spend, purse], [:integer, purse], [:text, purse], [:rows, purse]]
+[purse.className, Global.worth(purse), ticket.className, Global.spend(ticket)] + calls.map do |method, argument|
+  Global.send(method, argument)
 rescue TypeError => error
   error.message
 end
 )rb");
         QVERIFY2(results, describe(*script).constData());
-        const QVariantList expected { QStringLiteral("Purse"), 5, QStringLiteral("cannot pass a Purse as Token"), QStringLiteral("cannot pass a Purse as int"), QStringLiteral("cannot pass a Purse as QString"), QStringLiteral("expected QAbstractItemModel*, got Purse") };
+        const QVariantList expected { QStringLiteral("Purse"), 5, QStringLiteral("Ticket"), 9, QStringLiteral("cannot pass a Ticket as Coin"), QStringLiteral("cannot pass a Purse as Token"), QStringLiteral("cannot pass a Purse as int"), QStringLiteral("cannot pass a Purse as QString"), QStringLiteral("expected QAbstractItemModel*, got Purse") };
         QCOMPARE(results->toList(), expected);
     }
 

@@ -28,6 +28,12 @@ using namespace Qross;
 
 namespace
 {
+    MetaTypeHandler* handlerOf(QMetaType type)
+    {
+        const Manager* const manager = rubyManager();
+        return manager ? manager->metaTypeHandler(type.name()) : nullptr;
+    }
+
     VALUE findClass(VALUE argument)
     {
         const auto* const name = reinterpret_cast<const char*>(argument);
@@ -382,12 +388,6 @@ Result Qross::toRuby(const QVariant& value)
         return fromMap(map.toMap());
 
     return fail(rb_eTypeError, QStringLiteral("cannot convert a value of type %1 to Ruby").arg(QString::fromLatin1(type.name())));
-}
-
-MetaTypeHandler* Qross::handlerOf(QMetaType type)
-{
-    const Manager* const manager = rubyManager();
-    return manager ? manager->metaTypeHandler(type.name()) : nullptr;
 }
 
 std::expected<QVariant, VALUE> Qross::toVariant(VALUE value)

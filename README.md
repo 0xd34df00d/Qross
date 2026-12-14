@@ -106,8 +106,8 @@ type. For return types the metatype system cannot convert,
 such as pointers to classes that are not QObjects, a `MetaTypeHandler`
 registered with the `Manager` of the script produces something it can
 use, usually a QObject implementing `WrapperInterface` so that it
-unwraps on the way back. It unwraps only where a parameter has a type
-with a handler, since nothing else tells what a wrapper wraps.
+unwraps on the way back. A wrapper names the type it wraps and unwraps
+only where a parameter has exactly that type.
 
 ## From the scripts
 

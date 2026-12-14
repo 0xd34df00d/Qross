@@ -198,9 +198,8 @@ namespace
                 argument.value = QVariant(type, &*wrapped);
                 return {};
             }
-            // Nothing tells what a WrapperInterface wraps, so it stands in only for a type the Manager has a handler for.
-            auto* const interface = handlerOf(type) ? dynamic_cast<WrapperInterface*>(*wrapped) : nullptr;
-            if (!interface)
+            const auto* const interface = dynamic_cast<const WrapperInterface*>(*wrapped);
+            if (!interface || interface->wrappedType() != type)
             {
                 const QString given = QString::fromLatin1((*wrapped)->metaObject()->className());
                 const QString expected = QString::fromLatin1(type.name());

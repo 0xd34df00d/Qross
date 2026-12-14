@@ -19,6 +19,7 @@
 
 #pragma once
 
+#include <QtCore/QMetaType>
 #include "qrossconfig.h"
 
 namespace Qross
@@ -46,10 +47,8 @@ namespace Qross
      * passed as argument.
      *
      * A wrapper is translated back only where the C++ function
-     * expects a type that has a handler. Nothing tells what a
-     * wrapper wraps, so it is never taken for a type the
-     * application did not declare as wrapped by giving it a
-     * handler.
+     * expects the very type that wrappedType() names; whether
+     * that type has a handler plays no part in it.
      *
      * \code
      * // This is our wrapper class we are using to e.g. provide
@@ -58,6 +57,7 @@ namespace Qross
      * class MyWrapper : public QObject, public Qross::WrapperInterface {
      *     public:
      *         MyWrapper(QObject* obj) : QObject(obj) {}
+     *         QMetaType wrappedType() const { return QMetaType::fromType<TestObject*>(); }
      *         void* wrappedObject() const { return parent(); }
      * };
      * // This function will be called by Qross if a type named
@@ -86,12 +86,19 @@ namespace Qross
         virtual ~WrapperInterface();
 
         /**
+         * \return the type the wrapper stands in for. A C++ method
+         * that expects exactly this type gets wrappedObject() in place
+         * of the wrapper; for any other type the wrapper is refused,
+         * as is one that names no valid type.
+         */
+        virtual QMetaType wrappedType() const = 0;
+
+        /**
          * Called when the wrapper is passed where a C++ method expects
-         * a type that has a handler.
+         * the type wrappedType() names.
          *
-         * \return the pointer itself for a pointer type and, for any
-         * other type, a pointer to the value, which is copied. Either
-         * is taken for the expected type unchecked.
+         * \return the pointer itself where that is a pointer type and
+         * otherwise a pointer to the value, which is copied.
          */
         virtual void* wrappedObject() const = 0;
 

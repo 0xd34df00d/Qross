@@ -58,6 +58,7 @@ class StandIn
 {
     Q_OBJECT
 public:
+    QMetaType wrappedType() const override { return QMetaType::fromType<StandIn*>(); }
     void* wrappedObject() const override { return const_cast<StandIn*>(this); }
 };
 
@@ -76,7 +77,27 @@ public:
     {
     }
 
+    QMetaType wrappedType() const override { return QMetaType::fromType<Coin>(); }
     void* wrappedObject() const override { return const_cast<Coin*>(&m_coin); }
+};
+
+/// Wraps a Token, a type the tests register no handler for.
+class Ticket
+    : public QObject
+    , public Qross::WrapperInterface
+{
+    Q_OBJECT
+
+    Token m_token;
+public:
+    Ticket(Token token, QObject* parent)
+        : QObject(parent)
+        , m_token(token)
+    {
+    }
+
+    QMetaType wrappedType() const override { return QMetaType::fromType<Token>(); }
+    void* wrappedObject() const override { return const_cast<Token*>(&m_token); }
 };
 
 class Host : public QObject
@@ -143,6 +164,7 @@ public Q_SLOTS:
     Pile pile(int height) { return { height }; }
     int worth(Coin coin) { return coin.value; }
     int spend(Token token) { return token.number; }
+    QObject* ticket(int number) { return new Ticket({ number }, this); }
     void opaque(Opaque*) { ++m_opaqueCalls; }
     int either(Opaque*) { return ++m_opaqueCalls; }
     int either(int value) { return value; }
@@ -825,22 +847,24 @@ for argument in (None, 1, 'text', Global, Local):
         QCOMPARE(m_global.opaqueCalls(), 0);
     }
 
-    void takesWrappersOnlyForHandledTypes()
+    void takesWrappersForTheTypeTheyWrap()
     {
         m_manager->registerMetaTypeHandler(QMetaType::fromType<Coin>().name(), [](void* coin) -> QVariant {
             return QVariant::fromValue<QObject*>(new Purse(*static_cast<const Coin*>(coin), QCoreApplication::instance()));
         });
+        QVERIFY(!m_manager->hasHandlerAssigned(QMetaType::fromType<Token>().name()));
         const auto script = run(R"py(
 purse = Global.coin(5)
-results = [purse.className(), Global.worth(purse)]
-for call in (lambda: Global.spend(purse), lambda: Global.integer(purse), lambda: Global.text(purse), lambda: Global.rows(purse)):
+ticket = Global.ticket(9)
+results = [purse.className(), Global.worth(purse), ticket.className(), Global.spend(ticket)]
+for call in (lambda: Global.worth(ticket), lambda: Global.spend(purse), lambda: Global.integer(purse), lambda: Global.text(purse), lambda: Global.rows(purse)):
     try:
         results.append(call())
     except TypeError as error:
         results.append(str(error))
 )py");
         QVERIFY2(!script->error(), describe(*script).constData());
-        const QVariantList expected { QStringLiteral("Purse"), 5, QStringLiteral("cannot pass a Purse as Token"), QStringLiteral("cannot pass a Purse as int"), QStringLiteral("cannot pass a Purse as QString"), QStringLiteral("expected QAbstractItemModel*, got Purse") };
+        const QVariantList expected { QStringLiteral("Purse"), 5, QStringLiteral("Ticket"), 9, QStringLiteral("cannot pass a Ticket as Coin"), QStringLiteral("cannot pass a Purse as Token"), QStringLiteral("cannot pass a Purse as int"), QStringLiteral("cannot pass a Purse as QString"), QStringLiteral("expected QAbstractItemModel*, got Purse") };
         QCOMPARE(script->evaluate("results")->toList(), expected);
     }
 
