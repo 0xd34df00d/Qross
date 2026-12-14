@@ -24,7 +24,7 @@ PythonObject::PythonObject(PyObject* object)
 PythonObject::~PythonObject()
 {
     // After finalization there is nothing left to release the reference to.
-    if (!Py_IsInitialized())
+    if (!pythonRunning())
         return;
     const Gil gil;
     Py_DECREF(m_object);
@@ -38,6 +38,8 @@ PyObject* PythonObject::object() const
 
 std::expected<QVariant, Error> PythonObject::callMethod(const QString& name, const QVariantList& args)
 {
+    if (const auto running = requirePython(); !running)
+        return std::unexpected(running.error());
     const Gil gil;
     const PythonContext::Scope scope(m_context);
 
@@ -66,6 +68,8 @@ std::expected<QVariant, Error> PythonObject::callMethod(const QString& name, con
 
 QStringList PythonObject::methodNames()
 {
+    if (!pythonRunning())
+        return {};
     const Gil gil;
     const PythonContext::Scope scope(m_context);
     QStringList names;

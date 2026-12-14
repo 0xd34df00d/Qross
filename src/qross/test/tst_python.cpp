@@ -3,6 +3,7 @@
  * SPDX-License-Identifier: LGPL-2.0-or-later
  **********************************************************************/
 
+#include <qross/core/context.h>
 #include <qross/core/manager.h>
 #include <qross/core/object.h>
 #include <qross/core/script.h>
@@ -719,8 +720,13 @@ Local.fired.connect(got.append)
         const auto script = run(R"py(
 import atexit
 
+class Answer:
+    def answer(self):
+        return 42
+
 got = []
 Local.fired.connect(got.append)
+Local.keep(Answer())
 
 def leave():
     Local.see(Local.token())
@@ -731,6 +737,8 @@ atexit.register(leave)
             &local);
         QVERIFY2(!script->error(), describe(*script).constData());
         QCOMPARE(local.listeners(), 1);
+        Qross::Context* const context = script->context();
+        QVERIFY(context);
         Qross::Manager other;
         QCOMPARE(refusal(other), QStringLiteral("Python already serves another Manager"));
 
@@ -743,6 +751,15 @@ atexit.register(leave)
         const auto result = script->evaluate("got");
         QVERIFY(!result);
         QCOMPARE(result.error().message, QStringLiteral("The Manager of this script is gone"));
+
+        const auto message = [](const auto& outcome) { return outcome ? QString() : outcome.error().message; };
+        const QString stopped = QStringLiteral("Python is not running");
+        QCOMPARE(message(context->execute()), stopped);
+        QCOMPARE(message(context->functionNames()), stopped);
+        QCOMPARE(message(context->callFunction(QStringLiteral("leave"))), stopped);
+        QCOMPARE(message(context->evaluate("1")), stopped);
+        QCOMPARE(message(local.kept()->callMethod(QStringLiteral("answer"))), stopped);
+        QVERIFY(local.kept()->methodNames().isEmpty());
 
         const QString ended = QStringLiteral("Python cannot start again in this process");
         QCOMPARE(refusal(other), ended);

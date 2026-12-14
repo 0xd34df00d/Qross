@@ -16,6 +16,12 @@ namespace Qross
     /// Takes the raised Python exception as an error, with the traceback as the trace.
     Error takeException();
 
+    /// \return whether Python is up. It stays down once the interpreter that started it is gone.
+    bool pythonRunning();
+
+    /// Succeeds while Python is up; otherwise says that it cannot be used.
+    std::expected<void, Error> requirePython();
+
     /// The \a Manager whose interpreter Python serves, or nullptr while it serves none.
     Manager* pythonManager();
 
@@ -30,7 +36,8 @@ namespace Qross
      * while it does, the interpreter of another Manager reports an error
      * from createContext(). So does every interpreter once the one that
      * started Python is gone: a script object left over from the first run
-     * would release its references into a second one.
+     * would release its references into a second one. What is left over,
+     * a context as much as a script object, reports an error when used.
      */
     class PythonInterpreter : public Interpreter
     {

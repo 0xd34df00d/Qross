@@ -41,7 +41,7 @@ PythonFunction::~PythonFunction()
         const QMutexLocker locker(&relaysMutex);
         relays.remove(this);
     }
-    if (!Py_IsInitialized())
+    if (!pythonRunning())
         return;
     const Gil gil;
     Py_DECREF(m_callable);
@@ -67,6 +67,9 @@ void PythonFunction::deleteAll()
 
 void PythonFunction::callback(const QVariantList& args)
 {
+    // The interpreter deletes its relays as it goes, but a host that runs Python itself can shut it down under them.
+    if (!pythonRunning())
+        return;
     const Gil gil;
     const PythonContext::Scope scope(m_owner);
     Ref arguments(PyTuple_New(args.size()));

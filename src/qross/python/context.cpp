@@ -50,7 +50,7 @@ PythonContext::PythonContext(Interpreter* interpreter, Script* script)
 
 PythonContext::~PythonContext()
 {
-    if (!Py_IsInitialized())
+    if (!pythonRunning())
         return;
     const Gil gil;
     resetModule();
@@ -135,6 +135,8 @@ void PythonContext::publish(PyObject* dict, const QString& name, QObject* object
 
 std::expected<void, Error> PythonContext::execute()
 {
+    if (const auto running = requirePython(); !running)
+        return running;
     const Gil gil;
     const Scope scope(this);
     resetModule();
@@ -177,6 +179,8 @@ void PythonContext::connectSignals()
 
 std::expected<QStringList, Error> PythonContext::functionNames()
 {
+    if (const auto running = requirePython(); !running)
+        return std::unexpected(running.error());
     const Gil gil;
     PyObject* const dict = PyModule_GetDict(ensureModule());
     QStringList names;
@@ -197,6 +201,8 @@ std::expected<QStringList, Error> PythonContext::functionNames()
 
 std::expected<QVariant, Error> PythonContext::callFunction(const QString& name, const QVariantList& args)
 {
+    if (const auto running = requirePython(); !running)
+        return std::unexpected(running.error());
     const Gil gil;
     const Scope scope(this);
     PyObject* const dict = PyModule_GetDict(ensureModule());
@@ -224,6 +230,8 @@ std::expected<QVariant, Error> PythonContext::callFunction(const QString& name, 
 
 std::expected<QVariant, Error> PythonContext::evaluate(const QByteArray& code)
 {
+    if (const auto running = requirePython(); !running)
+        return std::unexpected(running.error());
     const Gil gil;
     const Scope scope(this);
     PyObject* const dict = PyModule_GetDict(ensureModule());

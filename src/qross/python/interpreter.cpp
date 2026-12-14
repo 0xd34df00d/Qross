@@ -82,6 +82,18 @@ PythonInterpreter::~PythonInterpreter()
     serving = nullptr;
 }
 
+bool Qross::pythonRunning()
+{
+    return !finalized && Py_IsInitialized();
+}
+
+std::expected<void, Error> Qross::requirePython()
+{
+    if (pythonRunning())
+        return {};
+    return std::unexpected(Error { QStringLiteral("Python is not running") });
+}
+
 Manager* Qross::pythonManager()
 {
     return serving ? serving->interpreterInfo()->manager() : nullptr;
