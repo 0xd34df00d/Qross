@@ -327,6 +327,31 @@ ok = checks.all?
         QVERIFY2(script->evaluate("ok")->toBool(), qPrintable(script->evaluate("checks.inspect")->toString()));
     }
 
+    void publishesObjectsNamedLikeItsTools()
+    {
+        Host local;
+        local.setObjectName(QStringLiteral("Local"));
+        const QByteArray code = R"rb(
+@got = nil
+
+def fired(n)
+  @got = n
+end
+
+names = [binding.objectName, method.objectName, instance_eval.objectName]
+)rb";
+        Qross::Config config { .source = Qross::Code { code, QStringLiteral("tst") }, .interpreter = QStringLiteral("ruby") };
+        for (const char* const name : { "binding", "method", "instance_eval" })
+            config.objects << Qross::Published { &local, QString::fromLatin1(name), Qross::AutoConnectSignals };
+        Qross::Script script(*m_manager, std::move(config));
+        QVERIFY2(script.run(), describe(script).constData());
+        QCOMPARE(script.evaluate("names")->toStringList(), QStringList(3, QStringLiteral("Local")));
+        Q_EMIT local.fired(7);
+        QCOMPARE(script.evaluate("@got")->toInt(), 7);
+        QCOMPARE(script.functionNames(), QStringList(QStringLiteral("fired")));
+        QCOMPARE(script.call(QStringLiteral("fired"), { 8 })->toInt(), 8);
+    }
+
     void takesNamesBeyondAscii()
     {
         Host local;

@@ -35,6 +35,19 @@ namespace
     {
         return rb_hash_lookup2(rb_ivar_get(self, objectsKey()), ID2SYM(rb_frame_this_func()), Qnil);
     }
+
+    struct MethodLookup
+    {
+        VALUE self;
+        VALUE name;
+    };
+
+    /// What self.method(name) gives, without calling method(): a published object may answer to that name.
+    VALUE methodOf(VALUE argument)
+    {
+        const auto* const lookup = reinterpret_cast<const MethodLookup*>(argument);
+        return rb_obj_method(lookup->self, lookup->name);
+    }
 }
 
 RubyContext::RubyContext(Interpreter* interpreter, Script* script)
@@ -99,12 +112,8 @@ std::expected<void, Error> RubyContext::ensureContext()
 
     m_self = wrapObject(script());
     rb_ivar_set(m_self, objectsKey(), rb_hash_new());
-    // Extended rather than defined on self, so that they are not functions of the script.
-    const VALUE accessors = rb_module_new();
-    for (const Published& published : script()->publishedObjects())
-        publish(accessors, published.name, published.object);
-    rb_extend_object(m_self, accessors);
 
+    // Before the objects are published: one named binding or instance_eval would answer in place of Ruby's.
     const VALUE arguments[] = { fromString(QStringLiteral("binding")), fromString(QStringLiteral("<qross>")), INT2FIX(1) };
     const Result binding = callProtected(m_self, rb_intern("instance_eval"), std::size(arguments), arguments);
     if (!binding)
@@ -113,6 +122,13 @@ std::expected<void, Error> RubyContext::ensureContext()
         return std::unexpected(errorOf(binding.error()));
     }
     m_binding = *binding;
+
+    // Extended rather than defined on self, so that they are not functions of the script.
+    const VALUE accessors = rb_module_new();
+    for (const Published& published : script()->publishedObjects())
+        publish(accessors, published.name, published.object);
+    rb_extend_object(m_self, accessors);
+
     if (const Result path = appendLoadPath(); !path)
     {
         resetContext();
@@ -198,7 +214,8 @@ void RubyContext::connectSignals()
             const ID id = rb_intern2(method.name().constData(), method.name().size());
             if (!RTEST(rb_ary_includes(names, ID2SYM(id))))
                 continue;
-            const Result handler = callProtected(m_self, rb_intern("method"), { ID2SYM(id) });
+            const MethodLookup lookup { m_self, ID2SYM(id) };
+            const Result handler = runProtected(methodOf, reinterpret_cast<VALUE>(&lookup));
             if (!handler)
                 continue;
             connected.insert(method.name());
