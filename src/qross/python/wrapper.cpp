@@ -426,13 +426,10 @@ namespace
         if (!object)
             return nullptr;
         const char* const name = PyUnicode_AsUTF8(method->name);
-        const QList<QObject*> children = object->children();
-        for (QObject* const child : children)
-        {
-            auto* const relay = dynamic_cast<PythonFunction*>(child);
-            if (relay && relay->signal().name() == name && relay->matches(callable))
-                delete relay;
-        }
+        // The comparison runs code of the script, which can drop any of the relays.
+        for (const QPointer<PythonFunction>& relay : PythonFunction::relaysOf(object))
+            if (relay && relay->signal().name() == name && relay->matches(callable) && relay)
+                relay->drop();
         Py_RETURN_NONE;
     }
 

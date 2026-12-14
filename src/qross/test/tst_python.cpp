@@ -15,8 +15,10 @@
 #include <QtCore/QPoint>
 #include <QtCore/QPointer>
 #include <QtCore/QRect>
+#include <QtCore/QScopeGuard>
 #include <QtCore/QSize>
 #include <QtCore/QStringListModel>
+#include <QtCore/QThread>
 #include <QtTest/QTest>
 
 struct ReentrantArgument
@@ -409,6 +411,80 @@ def fired(n):
         std::thread([&local] { Q_EMIT local.fired(9); }).join();
         QCoreApplication::processEvents();
         QCOMPARE(script->evaluate("got")->toInt(), 9);
+    }
+
+    void disconnectsSendersOnOtherThreads()
+    {
+        QThread thread;
+        auto* const remote = new Host;
+        remote->moveToThread(&thread);
+        thread.start();
+        const auto stop = qScopeGuard([&thread] {
+            thread.quit();
+            thread.wait();
+        });
+        const auto fire = [remote](int n) {
+            QMetaObject::invokeMethod(remote, [remote, n] { Q_EMIT remote->fired(n); }, Qt::BlockingQueuedConnection);
+            QCoreApplication::processEvents();
+        };
+        const auto script = run(R"py(
+import sys
+
+got = []
+
+def on(n):
+    got.append(n)
+
+alone = sys.getrefcount(on)
+Local.fired.connect(on)
+)py",
+            remote);
+        QVERIFY2(!script->error(), describe(*script).constData());
+        QCOMPARE(remote->listeners(), 1);
+        fire(1);
+        QCOMPARE(script->evaluate("got")->toList(), QVariantList({ 1 }));
+
+        QVERIFY(script->evaluate("Local.fired.disconnect(on)"));
+        QCOMPARE(remote->listeners(), 0);
+        fire(2);
+        QCOMPARE(script->evaluate("got")->toList(), QVariantList({ 1 }));
+        QCOMPARE(script->evaluate("sys.getrefcount(on) - alone")->toInt(), 0);
+
+        // The relay cannot be a child of this sender and goes with it all the same.
+        QVERIFY(script->evaluate("Local.fired.connect(on)"));
+        QCOMPARE(script->evaluate("sys.getrefcount(on) - alone")->toInt(), 1);
+        QMetaObject::invokeMethod(remote, &QObject::deleteLater, Qt::BlockingQueuedConnection);
+        thread.quit();
+        thread.wait();
+        QCoreApplication::processEvents();
+        QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+        QCOMPARE(script->evaluate("sys.getrefcount(on) - alone")->toInt(), 0);
+    }
+
+    void survivesComparisonsThatDisconnect()
+    {
+        Host local;
+        const auto script = run(R"py(
+def first(n):
+    pass
+
+def second(n):
+    pass
+
+class Hostile:
+    def __eq__(self, other):
+        Local.fired.disconnect(first)
+        Local.fired.disconnect(second)
+        return False
+
+Local.fired.connect(first)
+Local.fired.connect(second)
+Local.fired.disconnect(Hostile())
+)py",
+            &local);
+        QVERIFY2(!script->error(), describe(*script).constData());
+        QCOMPARE(local.listeners(), 0);
+        QCOMPARE(script->evaluate("1 + 1")->toInt(), 2);
     }
 
     void wrapsScriptObjects()

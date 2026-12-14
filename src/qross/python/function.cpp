@@ -8,6 +8,7 @@
 #include "function.h"
 #include <QtCore/QMutex>
 #include <QtCore/QSet>
+#include <QtCore/QThread>
 #include "context.h"
 #include "gil.h"
 #include "interpreter.h"
@@ -28,7 +29,11 @@ PythonFunction::PythonFunction(QObject* sender, const QMetaMethod& signal, PyObj
     , m_owner(owner)
 {
     Py_INCREF(m_callable);
-    setParent(sender);
+    // A child goes with its parent at once, but only a sender on this thread can be the parent.
+    if (sender->thread() == thread())
+        setParent(sender);
+    else
+        connect(sender, &QObject::destroyed, this, &QObject::deleteLater);
     if (owner)
         owner->adopt(this);
     const QMutexLocker locker(&relaysMutex);
@@ -53,6 +58,27 @@ bool PythonFunction::matches(PyObject* callable) const
     if (equal < 0)
         PyErr_Clear();
     return equal == 1;
+}
+
+void PythonFunction::drop()
+{
+    if (thread() == QThread::currentThread())
+    {
+        delete this;
+        return;
+    }
+    disconnectSignal();
+    deleteLater();
+}
+
+QList<QPointer<PythonFunction>> PythonFunction::relaysOf(const QObject* sender)
+{
+    QList<QPointer<PythonFunction>> result;
+    const QMutexLocker locker(&relaysMutex);
+    for (PythonFunction* const relay : std::as_const(relays))
+        if (relay->signalSender() == sender)
+            result << relay;
+    return result;
 }
 
 void PythonFunction::deleteAll()
