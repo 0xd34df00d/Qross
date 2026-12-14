@@ -289,6 +289,19 @@ namespace
         return fail(rb_eTypeError, QStringLiteral("cannot convert %1 to %2").arg(QString::fromUtf8(rb_obj_classname(value)), QString::fromLatin1(type.name())));
     }
 
+    /**
+     * convertArgument() for a value on its way to the object of \p self.
+     * Converting can run code of the script, which can delete that object,
+     * so this gives back the object as it is afterwards: still there, or a
+     * RuntimeError.
+     */
+    std::expected<QObject*, VALUE> convertFor(VALUE self, VALUE value, QMetaType type, Argument& argument)
+    {
+        if (const auto ok = convertArgument(value, type, argument); !ok)
+            return std::unexpected(ok.error());
+        return liveObject(self);
+    }
+
     /// Succeeds when the metatype system knows every parameter type of \p method; otherwise names the one it does not know in a TypeError.
     std::expected<void, VALUE> requireKnownParameters(const QMetaMethod& method)
     {
@@ -298,7 +311,8 @@ namespace
         return {};
     }
 
-    Result callMetaMethod(QObject* object, const QByteArray& name, int argc, const VALUE* argv)
+    /// Calls the method \p name of \p object, which \p self wraps.
+    Result callMetaMethod(VALUE self, QObject* object, const QByteArray& name, int argc, const VALUE* argv)
     {
         const QMetaObject* const meta = object->metaObject();
 
@@ -316,6 +330,9 @@ namespace
             std::expected<void, VALUE> converted = requireKnownParameters(candidate);
             for (int i = 0; i < argc && converted; ++i)
                 converted = convertArgument(argv[i], candidate.parameterMetaType(i), arguments[i]);
+            // Converting an argument can run code of the script, which can delete the object.
+            if (const auto alive = liveObject(self); !alive)
+                return std::unexpected(alive.error());
             if (converted)
             {
                 chosen = candidate;
@@ -363,14 +380,15 @@ namespace
         return toRuby(property.read(object));
     }
 
-    Result writeProperty(QObject* object, const QMetaProperty& property, VALUE value)
+    Result writeProperty(VALUE self, const QMetaProperty& property, VALUE value)
     {
         if (!property.isWritable())
             return fail(rb_eNoMethodError, QStringLiteral("property %1 is not writable").arg(QString::fromLatin1(property.name())));
         Argument argument;
-        if (const auto ok = convertArgument(value, property.metaType(), argument); !ok)
-            return std::unexpected(ok.error());
-        if (!property.write(object, argument.value))
+        const auto object = convertFor(self, value, property.metaType(), argument);
+        if (!object)
+            return std::unexpected(object.error());
+        if (!property.write(*object, argument.value))
             return fail(rb_eRuntimeError, QStringLiteral("setting %1 failed").arg(QString::fromLatin1(property.name())));
         return value;
     }
@@ -393,7 +411,7 @@ namespace
         {
             const int index = meta->indexOfProperty(name.chopped(1).constData());
             if (index >= 0 && argc == 1)
-                return writeProperty(*object, meta->property(index), argv[0]);
+                return writeProperty(self, meta->property(index), argv[0]);
         }
         else if (argc == 0)
         {
@@ -404,7 +422,7 @@ namespace
 
         const Index& index = indexOf(meta);
         if (index.methods.contains(name))
-            return callMetaMethod(*object, name, argc, argv);
+            return callMetaMethod(self, *object, name, argc, argv);
         if (const auto found = index.enums.constFind(name); found != index.enums.cend() && argc == 0)
             return INT2NUM(found.value());
         return fail(rb_eArgError, QStringLiteral("wrong number of arguments for %1.%2 (given %3)").arg(QString::fromLatin1(meta->className()), QString::fromLatin1(name)).arg(argc));
@@ -427,9 +445,10 @@ namespace
         const QMetaObject* const meta = (*object)->metaObject();
         const int index = meta->indexOfProperty(utf8.constData());
         Argument argument;
-        if (const auto ok = convertArgument(value, index >= 0 ? meta->property(index).metaType() : QMetaType::fromType<QVariant>(), argument); !ok)
-            return std::unexpected(ok.error());
-        (*object)->setProperty(utf8.constData(), argument.value);
+        const auto target = convertFor(self, value, index >= 0 ? meta->property(index).metaType() : QMetaType::fromType<QVariant>(), argument);
+        if (!target)
+            return std::unexpected(target.error());
+        (*target)->setProperty(utf8.constData(), argument.value);
         return Qnil;
     }
 
@@ -459,14 +478,15 @@ namespace
     {
         if (argc < 1 || argc > 2)
             return fail(rb_eArgError, QStringLiteral("wrong number of arguments (given %1, expected 1..2)").arg(argc));
-        const auto object = liveObject(self);
-        if (!object)
-            return std::unexpected(object.error());
-
         const VALUE callable = argc == 2 ? argv[1] : rb_block_given_p() ? rb_block_proc() :
                                                                           Qnil;
         if (NIL_P(callable) || !rb_respond_to(callable, rb_intern("call")))
             return fail(rb_eArgError, QStringLiteral("connect() expects a block or something that responds to call"));
+        // Only now: a script can define respond_to? and delete the object from there.
+        const auto object = liveObject(self);
+        if (!object)
+            return std::unexpected(object.error());
+
         const QByteArray spec = toString(argv[0]).toUtf8();
         const QMetaMethod signal = findSignal((*object)->metaObject(), spec);
         if (!signal.isValid())
@@ -533,9 +553,10 @@ namespace
         if (argc == 2 && name.endsWith('=') && dynamic.contains(name.chopped(1)))
         {
             Argument argument;
-            if (const auto ok = convertArgument(argv[1], QMetaType::fromType<QVariant>(), argument); !ok)
-                return std::unexpected(ok.error());
-            object->setProperty(name.chopped(1).constData(), argument.value);
+            const auto target = convertFor(self, argv[1], QMetaType::fromType<QVariant>(), argument);
+            if (!target)
+                return std::unexpected(target.error());
+            (*target)->setProperty(name.chopped(1).constData(), argument.value);
             return argv[1];
         }
         return Qundef;

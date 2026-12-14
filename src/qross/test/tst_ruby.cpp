@@ -47,9 +47,11 @@ class Host : public QObject
 {
     Q_OBJECT
     Q_PROPERTY(int number MEMBER m_number)
+    Q_PROPERTY(QVariant value MEMBER m_value)
 
     Qross::Object::Ptr m_kept;
     QVariantList m_seen;
+    QVariant m_value;
     std::function<QVariant()> m_task;
     int m_number = 17;
     int m_opaqueCalls = 0;
@@ -78,6 +80,7 @@ public Q_SLOTS:
     Token token() { return { 7 }; }
     QAbstractItemModel* model() { return &m_model; }
     void keep(Qross::Object::Ptr object) { m_kept = object; }
+    void drop(QObject* object) { delete object; }
     bool isNull(Qross::Object::Ptr object) { return object.isNull(); }
     Qross::Object::Ptr same(Qross::Object::Ptr object) { return object; }
     QVariant echo(const QVariant& value) { return value; }
@@ -759,6 +762,43 @@ def name_of = Local.objectName
         const auto failed = script->call(QStringLiteral("name_of"));
         QVERIFY(!failed);
         QVERIFY(failed.error().message.startsWith(QStringLiteral("RuntimeError")));
+    }
+
+    void refusesObjectsTheirArgumentsDelete_data()
+    {
+        QTest::addColumn<QByteArray>("statement");
+        QTest::newRow("call") << QByteArray("Local.see({ Dropping.new => 1 })");
+        QTest::newRow("property") << QByteArray("Local.value = { Dropping.new => 1 }");
+        QTest::newRow("dynamic property") << QByteArray("Local.extra = { Dropping.new => 1 }");
+        QTest::newRow("setProperty") << QByteArray("Local.setProperty('value', { Dropping.new => 1 })");
+        QTest::newRow("connect") << QByteArray("Local.connect(:fired, Dropping.new)");
+    }
+
+    void refusesObjectsTheirArgumentsDelete()
+    {
+        QFETCH(QByteArray, statement);
+        const QPointer<Host> local = new Host;
+        local->setProperty("extra", 0);
+        const auto script = run(R"rb(
+class Dropping
+  def to_s
+    Global.drop(Local)
+    'key'
+  end
+
+  def respond_to?(name, all = false)
+    Global.drop(Local) if name == :call
+    true
+  end
+end
+)rb",
+            local);
+        QVERIFY2(!script->error(), describe(*script).constData());
+        const auto result = script->evaluate(statement);
+        QVERIFY(!local);
+        QVERIFY(!result);
+        QCOMPARE(result.error().message, QStringLiteral("RuntimeError: the wrapped QObject has been deleted"));
+        QCOMPARE(script->evaluate("1 + 1")->toInt(), 2);
     }
 
     void servesOneManager()

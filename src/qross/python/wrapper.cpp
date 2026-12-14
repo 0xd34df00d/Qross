@@ -248,6 +248,16 @@ namespace
         return false;
     }
 
+    /**
+     * convertArgument() for a value on its way to the object of \p self.
+     * Converting can run code of the script, which can delete that object,
+     * so this fails with RuntimeError unless the object is still there.
+     */
+    bool convertFor(PyObject* self, PyObject* value, QMetaType type, Argument& argument)
+    {
+        return convertArgument(value, type, argument) && liveObject(self);
+    }
+
     /// \return whether the metatype system knows every parameter type of \p method, raising TypeError otherwise.
     bool hasKnownParameters(const QMetaMethod& method)
     {
@@ -328,6 +338,9 @@ namespace
             bool converted = hasKnownParameters(candidate);
             for (Py_ssize_t i = 0; i < count && converted; ++i)
                 converted = convertArgument(PyTuple_GET_ITEM(args, i), candidate.parameterMetaType(int(i)), arguments[i]);
+            // Converting an argument can run code of the script, which can delete the object.
+            if (!liveObject(method->owner))
+                return nullptr;
             if (converted)
             {
                 chosen = candidate;
@@ -508,7 +521,7 @@ namespace
         Argument argument;
         if (propertyIndex < 0)
         {
-            if (!convertArgument(value, QMetaType::fromType<QVariant>(), argument))
+            if (!convertFor(self, value, QMetaType::fromType<QVariant>(), argument))
                 return -1;
             object->setProperty(name, argument.value);
             return 0;
@@ -520,7 +533,7 @@ namespace
             PyErr_Format(PyExc_AttributeError, "property '%s' is not writable", name);
             return -1;
         }
-        if (!convertArgument(value, property.metaType(), argument))
+        if (!convertFor(self, value, property.metaType(), argument))
             return -1;
         if (!property.write(object, argument.value))
         {
@@ -577,7 +590,7 @@ namespace
         const int propertyIndex = object->metaObject()->indexOfProperty(name);
         Argument argument;
         const QMetaType type = propertyIndex >= 0 ? object->metaObject()->property(propertyIndex).metaType() : QMetaType::fromType<QVariant>();
-        if (!convertArgument(value, type, argument))
+        if (!convertFor(self, value, type, argument))
             return nullptr;
         object->setProperty(name, argument.value);
         Py_RETURN_NONE;
