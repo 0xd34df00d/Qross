@@ -56,10 +56,11 @@ The tests of a build tree point the variable at its `plugins/` directory.
 #include <qross/core/manager.h>
 #include <qross/core/script.h>
 
-// Visible to every script, under its object name.
-Qross::Manager::self().addObject(document);
+Qross::Manager manager;
+// Visible to every script of this manager, under its object name.
+manager.addObject(document);
 
-Qross::Script greeter({
+Qross::Script greeter(manager, {
     .source = Qross::Code { "def greet(name):\n    return 'hello ' + name + ' from ' + Document.title\n", QStringLiteral("greeter") },
     .interpreter = QStringLiteral("python"),
     // Visible to this script only; a script function named like one of
@@ -71,6 +72,17 @@ if (const auto result = greeter.run(); !result)
     qWarning() << result.error().message << "at line" << result.error().line;
 const QVariant greeting = greeter.call(QStringLiteral("greet"), { QStringLiteral("world") }).value_or(QVariant());
 ```
+
+The `Manager` belongs to the application, which creates it, passes it to
+every `Script` and destroys it before `main()` returns, while the objects
+the scripts use are still alive. Its destructor shuts the interpreters
+down, which runs the exit hooks of the scripts, `atexit` functions and
+`at_exit` blocks, and flushes their output; left to static destruction,
+the hooks would run when statics of Qt and of the application may be gone
+already. A script that outlives its `Manager` reports an error when used.
+Managers can exist side by side, each with its own objects and type
+handlers, but Python and Ruby are one runtime per process: each serves
+one `Manager` at a time and does not start again once that one is gone.
 
 A `Script` is built from a `Config`: a `File` or `Code` source, the
 interpreter (deduced from the file extension when left empty), overrides
@@ -92,9 +104,9 @@ it is the same object again; JavaScript gets a value whose `value()` is
 the object, since the QML engine substitutes nothing else for a C++
 type. For return types the metatype system cannot convert,
 such as pointers to classes that are not QObjects, a `MetaTypeHandler`
-registered with the `Manager` produces something scripts can use, usually
-a QObject implementing `WrapperInterface` so that it unwraps on the way
-back.
+registered with the `Manager` of the script produces something it can
+use, usually a QObject implementing `WrapperInterface` so that it
+unwraps on the way back.
 
 ## From the scripts
 

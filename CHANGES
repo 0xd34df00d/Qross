@@ -10,19 +10,26 @@ Unreleased
   backends, the forms and translation modules, the action collection
   model and view, the GUI demo scripts, and the KJS, Lua, Java and
   Falcon interpreter entries.
-* API: Action is now Script, built once from a Config with a File or
-  Code source, the interpreter (deduced from the extension when
-  empty), option overrides and the published objects; nothing but
-  the objects changes afterwards. run() replaces trigger() and
-  returns std::expected; call() and evaluate() return the value or
-  an Error of message, trace and line, and error() keeps the latest.
-  Script is a QObject, not a QAction: the enabled state, text, icon,
-  version, description and the XML round trip are gone with
-  ActionCollection. The backend base class Script is now Context,
-  created by Interpreter::createContext(), and Object::callMethod()
-  returns std::expected. ErrorInterface and ChildrenInterface are
-  gone; published objects are held through QPointer and
-  AutoConnectSignals works for Manager objects too.
+* API: Action is now Script, built once for a Manager from a Config
+  with a File or Code source, the interpreter (deduced from the
+  extension when empty), option overrides and the published objects;
+  nothing but the objects changes afterwards. run() replaces
+  trigger() and returns std::expected; call() and evaluate() return
+  the value or an Error of message, trace and line, and error() keeps
+  the latest. Script is a QObject, not a QAction: the enabled state,
+  text, icon, version, description and the XML round trip are gone
+  with ActionCollection. The backend base class Script is now
+  Context, created by Interpreter::createContext(), and
+  Object::callMethod() returns std::expected. ErrorInterface and
+  ChildrenInterface are gone; published objects are held through
+  QPointer and AutoConnectSignals works for Manager objects too.
+* Manager is no longer a singleton: the application creates it, passes
+  it to its scripts and destroys it before main() returns. The
+  destructor shuts the interpreters down, which runs the exit hooks of
+  the scripts; self() and finalize() are gone. A script that outlives
+  its Manager reports an error. Managers can exist side by side, but
+  Python and Ruby serve one at a time and do not start again once that
+  one is gone.
 * Manager: hasInterpreter(), interpreterNameForFile(), addObject(),
   removeObject() and publishedObjects(); module(), deleteModules(),
   action(), hasAction(), actionCollection(), executeScriptFile(),
