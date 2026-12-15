@@ -18,6 +18,7 @@
 #include "../core/number.h"
 #include "../core/object.h"
 #include "../core/wrapperinterface.h"
+#include "bridge.h"
 #include "context.h"
 #include "function.h"
 #include "handle.h"
@@ -164,6 +165,30 @@ namespace
         return argument.value.isValid();
     }
 
+    /// Fills \p argument with \p wrapped for a parameter of \p type, as the object it is or as what it wraps, raising TypeError when it is neither.
+    bool convertObject(QObject* wrapped, QMetaType type, Argument& argument)
+    {
+        const bool expectsObject = type.flags() & QMetaType::PointerToQObject;
+        const QMetaObject* const target = type.metaObject();
+        if (expectsObject && (!target || target->cast(wrapped)))
+        {
+            argument.value = QVariant(type, &wrapped);
+            return true;
+        }
+        const auto* const interface = dynamic_cast<const WrapperInterface*>(wrapped);
+        if (!interface || interface->wrappedType() != type)
+        {
+            if (expectsObject)
+                PyErr_Format(PyExc_TypeError, "expected %s, got %s", type.name(), wrapped->metaObject()->className());
+            else
+                PyErr_Format(PyExc_TypeError, "cannot pass a %s as %s", wrapped->metaObject()->className(), type.name());
+            return false;
+        }
+        void* const pointer = interface->wrappedObject();
+        argument.value = (type.flags() & QMetaType::IsPointer) ? QVariant(type, &pointer) : QVariant(type, pointer);
+        return true;
+    }
+
     /// Fills \p argument for a parameter or property of \p type, which must be valid, raising TypeError when \p object does not fit.
     bool convertArgument(PyObject* object, QMetaType type, Argument& argument)
     {
@@ -192,27 +217,7 @@ namespace
         if (isWrapper(object))
         {
             QObject* const wrapped = liveObject(object);
-            if (!wrapped)
-                return false;
-            const bool expectsObject = type.flags() & QMetaType::PointerToQObject;
-            const QMetaObject* const target = type.metaObject();
-            if (expectsObject && (!target || target->cast(wrapped)))
-            {
-                argument.value = QVariant(type, &wrapped);
-                return true;
-            }
-            const auto* const interface = dynamic_cast<const WrapperInterface*>(wrapped);
-            if (!interface || interface->wrappedType() != type)
-            {
-                if (expectsObject)
-                    PyErr_Format(PyExc_TypeError, "expected %s, got %s", type.name(), wrapped->metaObject()->className());
-                else
-                    PyErr_Format(PyExc_TypeError, "cannot pass a %s as %s", wrapped->metaObject()->className(), type.name());
-                return false;
-            }
-            void* const pointer = interface->wrappedObject();
-            argument.value = (type.flags() & QMetaType::IsPointer) ? QVariant(type, &pointer) : QVariant(type, pointer);
-            return true;
+            return wrapped && convertObject(wrapped, type, argument);
         }
         if (const QVariant* const held = unwrapValue(object))
         {
@@ -225,7 +230,14 @@ namespace
         if (convertGeometry(object, type, argument))
             return true;
 
-        std::optional<QVariant> converted = toVariant(object);
+        // An object of PySide6 or PyQt6 goes by the type the parameter asks for.
+        const std::optional<QVariant> bound = fromBinding(object, type);
+        if (!bound)
+            return false;
+        if (bound->metaType() == QMetaType::fromType<QObject*>())
+            return convertObject(bound->value<QObject*>(), type, argument);
+
+        std::optional<QVariant> converted = bound->isValid() ? bound : toVariant(object);
         if (!converted)
             return false;
         if (!fitsNumber(*converted, type))
@@ -258,7 +270,10 @@ namespace
             return true;
         }
 
-        PyErr_Format(PyExc_TypeError, "cannot convert %s to %s", Py_TYPE(object)->tp_name, type.name());
+        if (bound->isValid())
+            PyErr_Format(PyExc_TypeError, "cannot pass a %s as %s", bound->typeName(), type.name());
+        else
+            PyErr_Format(PyExc_TypeError, "cannot convert %s to %s", Py_TYPE(object)->tp_name, type.name());
         return false;
     }
 

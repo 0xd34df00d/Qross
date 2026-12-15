@@ -18,6 +18,7 @@
 #include <QtGui/QColor>
 #include "../core/manager.h"
 #include "../core/object.h"
+#include "bridge.h"
 #include "handle.h"
 #include "interpreter.h"
 #include "object.h"
@@ -268,6 +269,8 @@ PyObject* Qross::toPython(const QVariant& value)
     if (QVariant map = value; map.convert(QMetaType::fromType<QVariantMap>()))
         return fromMap(map.toMap());
 
+    if (PyObject* const bound = toBinding(value))
+        return bound;
     return wrapValue(value);
 }
 
@@ -355,5 +358,8 @@ std::optional<QVariant> Qross::toVariant(PyObject* object)
     if (PyTime_Check(object))
         return QVariant(QTime(PyDateTime_TIME_GET_HOUR(object), PyDateTime_TIME_GET_MINUTE(object), PyDateTime_TIME_GET_SECOND(object), PyDateTime_TIME_GET_MICROSECOND(object) / 1000));
 
+    const std::optional<QVariant> bound = fromBinding(object);
+    if (!bound || bound->isValid())
+        return bound;
     return QVariant::fromValue(Object::Ptr(new PythonObject(object)));
 }

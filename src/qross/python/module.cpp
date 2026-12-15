@@ -5,6 +5,7 @@
  **********************************************************************/
 
 #include "module.h"
+#include "bridge.h"
 #include "handle.h"
 #include "ref.h"
 #include "wrapper.h"
@@ -13,11 +14,17 @@ using namespace Qross;
 
 namespace
 {
+    PyMethodDef functions[] = {
+        { "cast", castToBinding, METH_VARARGS, "cast(object, type) -> the object or value as an instance of type, a class of PySide6 or PyQt6" },
+        { nullptr, nullptr, 0, nullptr },
+    };
+
     PyModuleDef definition = {
         .m_base = PyModuleDef_HEAD_INIT,
         .m_name = "qross",
-        .m_doc = "The types of what Qross hands to scripts.",
+        .m_doc = "The types of what Qross hands to scripts, and cast() to turn that into objects of PySide6 or PyQt6.",
         .m_size = -1,
+        .m_methods = functions,
     };
 
     bool registered = false;

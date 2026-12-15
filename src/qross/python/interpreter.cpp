@@ -6,6 +6,7 @@
  **********************************************************************/
 
 #include "interpreter.h"
+#include "bridge.h"
 #include "context.h"
 #include "function.h"
 #include "gil.h"
@@ -83,6 +84,7 @@ PythonInterpreter::~PythonInterpreter()
     if (m_mainThread)
     {
         PyEval_RestoreThread(m_mainThread);
+        forgetBindings();
         Py_FinalizeEx();
         finalized = true;
         // An exit hook can connect again, and a relay left behind would call into what is gone.

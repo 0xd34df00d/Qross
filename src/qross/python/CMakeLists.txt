@@ -7,6 +7,8 @@ add_library(qrosspython${SHLIB_SUFFIX} MODULE
     object.h
     wrapper.cpp
     wrapper.h
+    bridge.cpp
+    bridge.h
     module.cpp
     module.h
     function.cpp

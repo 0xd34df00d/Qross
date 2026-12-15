@@ -923,10 +923,16 @@ checks = [
     isinstance(Local.token(), qross.Variant),
     qross.__name__ == 'qross',
 ]
+try:
+    qross.cast(Local, int)
+    refused = ''
+except TypeError as error:
+    refused = str(error)
 )py",
             &local);
         QVERIFY2(!script->error(), describe(*script).constData());
         QCOMPARE(script->evaluate("checks")->toList(), QVariantList(4, true));
+        QCOMPARE(script->evaluate("refused")->toString(), QStringLiteral("cast() expects a class of PySide6 or PyQt6, once a script has imported it"));
     }
 
     void carriesLoneSurrogates()

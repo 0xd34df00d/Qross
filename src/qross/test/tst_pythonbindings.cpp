@@ -1,0 +1,334 @@
+/**********************************************************************
+ * Qross - scripting bridge for Qt applications.
+ * SPDX-License-Identifier: LGPL-2.0-or-later
+ **********************************************************************/
+
+#include <qross/core/manager.h>
+#include <qross/core/script.h>
+#include <memory>
+#include <QtCore/QStringListModel>
+#include <QtGui/QFont>
+#include <QtTest/QTest>
+#include <QtWidgets/QLabel>
+
+/// A type no binding has a class for.
+struct Token
+{
+    int number;
+};
+Q_DECLARE_METATYPE(Token)
+
+class Host : public QObject
+{
+    Q_OBJECT
+
+    QStringListModel m_model { QStringList({ QStringLiteral("alpha"), QStringLiteral("beta") }), this };
+    QVariantList m_seen;
+public:
+    QVariantList seen() const { return m_seen; }
+public Q_SLOTS:
+    QFont font() { return QFont(QStringLiteral("Courier"), 11); }
+    QString family(const QFont& font) { return font.family(); }
+    void enlarge(QFont* font) { font->setPointSize(font->pointSize() + 1); }
+    QModelIndex index(int row) { return m_model.index(row, 0); }
+    int row(const QModelIndex& index) { return index.row(); }
+    QVariantList fonts() { return { QVariant(font()), 7 }; }
+    Token token() { return { 7 }; }
+    void see(const QVariant& value) { m_seen << value; }
+    QString name(QObject* object) { return object ? object->objectName() : QStringLiteral("null"); }
+    QString text(QLabel* label) { return label ? label->text() : QStringLiteral("null"); }
+    QObject* same(QObject* object) { return object; }
+    QObject* make() { return new QLabel(QStringLiteral("made by the host")); }
+    void drop(QObject* object) { delete object; }
+    int orientation(Qt::Orientation orientation) { return int(orientation); }
+    int number(int value) { return value; }
+};
+
+/**
+ * The way between Qross and one of the Qt bindings for Python, named by
+ * QROSS_TEST_BINDING: a process loads one, or both for the question which
+ * of them values arrive in. Everything is skipped where the binding is not
+ * installed.
+ */
+class tst_PythonBindings : public QObject
+{
+    Q_OBJECT
+
+    const QByteArray m_binding = qgetenv("QROSS_TEST_BINDING");
+    Qross::Manager m_manager;
+    Host m_host;
+    QLabel m_label { QStringLiteral("host label") };
+    bool m_available = false;
+
+    bool both() const { return m_binding == "both"; }
+    QByteArray package() const { return both() ? QByteArrayLiteral("PySide6") : m_binding; }
+
+    /// \p code with every $B replaced by the package of the binding.
+    std::unique_ptr<Qross::Script> run(QByteArray code)
+    {
+        code.replace("$B", package());
+        auto script = std::make_unique<Qross::Script>(m_manager, Qross::Config { .source = Qross::Code { code, QStringLiteral("tst") }, .interpreter = QStringLiteral("python") });
+        (void)script->run();
+        return script;
+    }
+
+    static QByteArray describe(const Qross::Script& script)
+    {
+        return script.error() ? script.error()->toString().toUtf8() : QByteArray();
+    }
+
+    static QVariantList allTrue(int count)
+    {
+        return QVariantList(count, true);
+    }
+private Q_SLOTS:
+    void initTestCase()
+    {
+        QVERIFY2(m_binding == "PySide6" || m_binding == "PyQt6" || both(), "QROSS_TEST_BINDING names PySide6, PyQt6 or both");
+        m_host.setObjectName(QStringLiteral("Local"));
+        m_manager.addObject(&m_host);
+        m_manager.addObject(&m_label, QStringLiteral("Label"));
+    }
+
+    void handsOutHandlesUntilABindingIsLoaded()
+    {
+        // The first script of the process: what a value arrives as changes with the import.
+        const auto script = run(R"py(
+import qross
+
+before = Local.font()
+early = type(before) is qross.Variant and before.typeName() == 'QFont'
+try:
+    from $B import QtCore, QtGui, QtWidgets
+    available = True
+except ImportError:
+    available = False
+
+if available:
+    after = Local.font()
+    cast = qross.cast(before, QtGui.QFont)
+    index = Local.index(1)
+    checks = [
+        type(after) is QtGui.QFont,
+        after.family() == 'Courier' and after.pointSize() == 11,
+        type(cast) is QtGui.QFont and cast.family() == 'Courier',
+        Local.family(after) == 'Courier',
+        Local.family(before) == 'Courier',
+        type(index) is QtCore.QModelIndex and index.row() == 1,
+        Local.row(index) == 1,
+        [type(item) for item in Local.fonts()] == [QtGui.QFont, int],
+        type(Local.token()) is qross.Variant,
+    ]
+)py");
+        QVERIFY2(!script->error(), describe(*script).constData());
+        QCOMPARE(script->evaluate("early")->toBool(), true);
+        m_available = script->evaluate("available")->toBool();
+        if (!m_available)
+            QSKIP(qPrintable(QStringLiteral("%1 is not installed").arg(QString::fromLatin1(package()))));
+        QCOMPARE(script->evaluate("checks")->toList(), allTrue(9));
+    }
+
+    void takesValuesOfTheBinding()
+    {
+        if (!m_available)
+            QSKIP("No binding");
+        const auto script = run(R"py(
+from $B import QtCore, QtGui
+
+class Mine(QtGui.QFont):
+    pass
+
+font = QtGui.QFont('Helvetica', 14)
+Local.enlarge(font)
+model = QtCore.QStringListModel(['a', 'b', 'c'])
+checks = [
+    font.pointSize() == 15,
+    Local.family(font) == 'Helvetica',
+    Local.family(Mine('Times', 9)) == 'Times',
+    Local.row(model.index(2, 0)) == 2,
+    Local.orientation(QtCore.Qt.Orientation.Vertical) == 2,
+    Local.number(QtCore.Qt.AlignmentFlag.AlignRight) == 2,
+]
+Local.see(font)
+Local.see([Mine('Times', 9), QtCore.Qt.Orientation.Vertical])
+
+refused = []
+for attempt in (lambda: Local.row(font), lambda: Local.family(QtCore.QObject())):
+    try:
+        attempt()
+    except TypeError as error:
+        refused.append(str(error))
+)py");
+        QVERIFY2(!script->error(), describe(*script).constData());
+        QCOMPARE(script->evaluate("checks")->toList(), allTrue(6));
+        QCOMPARE(script->evaluate("refused")->toStringList(), QStringList({ QStringLiteral("cannot pass a QFont as QModelIndex"), QStringLiteral("cannot pass a QObject as QFont") }));
+
+        const QVariantList seen = m_host.seen();
+        QCOMPARE(seen.size(), 2);
+        QCOMPARE(seen.at(0).metaType(), QMetaType::fromType<QFont>());
+        QCOMPARE(seen.at(0).value<QFont>().family(), QStringLiteral("Helvetica"));
+        QCOMPARE(seen.at(1).toList().value(0).value<QFont>().family(), QStringLiteral("Times"));
+        QCOMPARE(seen.at(1).toList().value(1).toInt(), int(Qt::Vertical));
+    }
+
+    void takesObjectsOfTheBinding()
+    {
+        if (!m_available)
+            QSKIP("No binding");
+        const auto script = run(R"py(
+import qross
+from $B import QtCore, QtWidgets
+
+thing = QtCore.QObject()
+thing.setObjectName('thing')
+label = QtWidgets.QLabel('made in Python')
+back = Local.same(thing)
+checks = [
+    Local.name(thing) == 'thing',
+    Local.text(label) == 'made in Python',
+    type(back) is qross.QObject and back.objectName == 'thing',
+    qross.cast(back, QtCore.QObject) is thing,
+]
+
+refused = []
+try:
+    Local.text(thing)
+except TypeError as error:
+    refused.append(str(error))
+
+gone = QtCore.QObject()
+if '$B' == 'PySide6':
+    import shiboken6
+    shiboken6.delete(gone)
+else:
+    from PyQt6 import sip
+    sip.delete(gone)
+try:
+    Local.name(gone)
+except RuntimeError as error:
+    refused.append(str(error))
+)py");
+        QVERIFY2(!script->error(), describe(*script).constData());
+        QCOMPARE(script->evaluate("checks")->toList(), allTrue(4));
+        QCOMPARE(script->evaluate("refused")->toStringList(), QStringList({ QStringLiteral("expected QLabel*, got QObject"), QStringLiteral("the C++ object of this QObject has been deleted") }));
+    }
+
+    void castsObjectsToTheBinding()
+    {
+        if (!m_available)
+            QSKIP("No binding");
+        const auto script = run(R"py(
+import qross
+from $B import QtCore, QtGui, QtWidgets
+
+class Mine(QtWidgets.QLabel):
+    pass
+
+label = qross.cast(Label, QtWidgets.QLabel)
+made = Local.make()
+general = qross.cast(made, QtCore.QObject)
+checks = [
+    type(label) is QtWidgets.QLabel,
+    label.text() == 'host label',
+    qross.cast(Label, QtWidgets.QWidget) is label,
+    qross.cast(label, QtWidgets.QLabel) is label,
+    type(general) is QtWidgets.QLabel,
+    qross.cast(made, QtWidgets.QLabel) is general,
+    type(qross.cast(Local, QtCore.QObject)) is QtCore.QObject,
+]
+label.setText('changed from Python')
+Local.drop(made)
+
+refused = []
+attempts = (
+    lambda: qross.cast(Label, QtGui.QFont),
+    lambda: qross.cast(Local, QtWidgets.QWidget),
+    lambda: qross.cast(Local.token(), QtGui.QFont),
+    lambda: qross.cast(Label, Mine),
+    lambda: qross.cast(Label, int),
+    lambda: qross.cast(7, QtCore.QObject),
+)
+for attempt in attempts:
+    try:
+        attempt()
+    except TypeError as error:
+        refused.append(str(error))
+)py");
+        QVERIFY2(!script->error(), describe(*script).constData());
+        QCOMPARE(script->evaluate("checks")->toList(), allTrue(7));
+        QCOMPARE(m_label.text(), QStringLiteral("changed from Python"));
+        const QString noClass = QStringLiteral("cast() expects a class of PySide6 or PyQt6, once a script has imported it");
+        const QStringList expected {
+            QStringLiteral("a QLabel is no QFont"),
+            QStringLiteral("a Host is no QWidget"),
+            QStringLiteral("a Token is no QFont"),
+            noClass,
+            noClass,
+            QStringLiteral("cast() expects an object or a value that Qross handed out, not int"),
+        };
+        QCOMPARE(script->evaluate("refused")->toStringList(), expected);
+    }
+
+    void noticesObjectsThatAreDeleted()
+    {
+        if (!m_available)
+            QSKIP("No binding");
+        const auto script = run(R"py(
+import gc
+import qross
+from $B import QtWidgets
+
+made = Local.make()
+label = qross.cast(made, QtWidgets.QLabel)
+text = label.text()
+Local.drop(made)
+try:
+    label.text()
+    noticed = False
+except RuntimeError:
+    noticed = True
+
+# What a cast made may be gone before its object is.
+other = Local.make()
+qross.cast(other, QtWidgets.QLabel)
+gc.collect()
+again = qross.cast(other, QtWidgets.QLabel)
+Local.drop(other)
+try:
+    again.text()
+    noticedAgain = False
+except RuntimeError:
+    noticedAgain = True
+)py");
+        QVERIFY2(!script->error(), describe(*script).constData());
+        QCOMPARE(script->evaluate("text")->toString(), QStringLiteral("made by the host"));
+        QCOMPARE(script->evaluate("noticed")->toBool(), true);
+        QCOMPARE(script->evaluate("noticedAgain")->toBool(), true);
+    }
+
+    void prefersPySide6WhenBothAreLoaded()
+    {
+        if (!m_available || !both())
+            QSKIP("For the run with both bindings");
+        const auto script = run(R"py(
+try:
+    from PyQt6 import QtGui as other
+    available = True
+except ImportError:
+    available = False
+
+if available:
+    checks = [
+        type(Local.font()).__module__ == 'PySide6.QtGui',
+        Local.family(other.QFont('Arial', 8)) == 'Arial',
+    ]
+)py");
+        QVERIFY2(!script->error(), describe(*script).constData());
+        if (!script->evaluate("available")->toBool())
+            QSKIP("PyQt6 is not installed");
+        QCOMPARE(script->evaluate("checks")->toList(), allTrue(2));
+    }
+};
+
+QTEST_MAIN(tst_PythonBindings)
+#include "tst_pythonbindings.moc"

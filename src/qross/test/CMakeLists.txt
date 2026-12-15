@@ -42,6 +42,16 @@ if(QROSS_WITH_PYTHON)
     add_test(NAME python COMMAND tst_python)
     qross_set_test_environment(python)
 
+    # One process for each of the Qt bindings and one for both; each skips its tests where the binding is not installed.
+    add_executable(tst_pythonbindings tst_pythonbindings.cpp)
+    target_link_libraries(tst_pythonbindings PRIVATE Qross::Core Qt6::Widgets Qt6::Test)
+    foreach(binding PySide6 PyQt6 both)
+        string(TOLOWER python_${binding} name)
+        add_test(NAME ${name} COMMAND tst_pythonbindings)
+        qross_set_test_environment(${name})
+        set_property(TEST ${name} APPEND PROPERTY ENVIRONMENT "QROSS_TEST_BINDING=${binding}")
+    endforeach()
+
     qross_add_script_test(python_unittest ${CMAKE_CURRENT_SOURCE_DIR}/unittest.py)
     qross_add_exit_test(python_exit_hook qross${SHLIB_SUFFIX} ${CMAKE_CURRENT_SOURCE_DIR}/exithook.py "exit hook sees [a-z, ]*python")
     qross_add_exit_test(python_exit_hook_with_static_manager qrossstatic ${CMAKE_CURRENT_SOURCE_DIR}/exithook.py "exit hook sees [a-z, ]*python")

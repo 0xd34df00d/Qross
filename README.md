@@ -188,6 +188,33 @@ which also answers `typeName()` and compares with `==`. A Python script
 that imports `qross` finds the types of what it is handed there:
 `qross.QObject`, `qross.Method` and `qross.Variant`.
 
+Python scripts can use PySide6 or PyQt6 next to Qross, provided the
+binding runs on the Qt of the application, as the packages of a
+distribution do. Qross links neither and looks for one only once a script
+has imported it. From then on:
+
+- an object of the binding that a script passes to a slot arrives as the
+  QObject or the value it stands for, or as a pointer to that value
+  where the slot takes one, and an enum member as its number;
+- a value that would otherwise come in a `qross.Variant` arrives as an
+  object of the binding, a QFont as `QtGui.QFont`, and that in every
+  script of the process, since they share the interpreter;
+- a QObject stays a wrapper of Qross until the script casts it:
+
+```python
+import qross
+from PySide6 import QtWidgets
+
+window = qross.cast(Window, QtWidgets.QWidget)
+label = QtWidgets.QLabel("hello", window)
+```
+
+`qross.cast()` gives the same C++ object as an instance of the class,
+or of the class of the binding nearest to the object's own, and the
+value of a `qross.Variant` as a copy. With both bindings loaded, values
+arrive as objects of PySide6. What a cast made raises `RuntimeError`
+once C++ has deleted the object, as the wrappers of Qross do.
+
 Objects stay owned by the application; a wrapper of an object that has
 been deleted raises an error when used. In Python and Ruby a wrapper also
 answers `className()`, `property(name)`, `setProperty(name, value)` and

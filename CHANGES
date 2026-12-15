@@ -92,6 +92,12 @@ Unreleased
   interpreter starts on first use, releases the GIL between calls so
   that signals reach callables from any thread, and finalizes with the
   Manager. The directory of the script is appended to sys.path.
+* Python: a bridge to PySide6 and PyQt6 replaces the one to PyQt4. Qross
+  links neither; once a script has imported one that runs on the Qt of
+  the application, its objects pass into slots as the QObjects and
+  values they stand for, values without a Python counterpart arrive as
+  objects of its classes, and qross.cast() gives a wrapped QObject as
+  an instance of one.
 * Ruby: rewritten on the C API for Ruby 3.2 or later. Ruby starts the way
   the ruby binary does, with RubyGems and the load path available.
   Scripts run with the script as self in a binding that keeps local
