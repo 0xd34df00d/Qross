@@ -513,6 +513,34 @@ Local.fired(4)
         QCOMPARE(script->evaluate("got")->toList(), QVariantList({ 3 }));
     }
 
+    void disconnectsSlotsOfObjects()
+    {
+        Host local;
+        const auto script = run(R"py(
+Local.fired.connect(Local.see)
+Local.fired(3)
+Local.fired.disconnect(Local.see)
+Local.fired(4)
+
+other = Local.self()
+checks = [
+    Local.see == Local.see,
+    Local.see == other.see,
+    not (Local.see != Local.see),
+    Local.see != Local.echo,
+    Local.see != Global.see,
+    Local.see != 'see',
+    hash(Local.see) == hash(other.see),
+    len({Local.see, other.see, Local.echo, Global.see}) == 3,
+]
+)py",
+            &local);
+        QVERIFY2(!script->error(), describe(*script).constData());
+        QCOMPARE(local.seen(), QVariantList({ 3 }));
+        QCOMPARE(local.listeners(), 0);
+        QCOMPARE(script->evaluate("checks")->toList(), QVariantList(8, true));
+    }
+
     void dropsConnectionsWithTheScript()
     {
         Host local;

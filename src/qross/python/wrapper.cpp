@@ -432,6 +432,29 @@ namespace
         Py_RETURN_NONE;
     }
 
+    /// Every attribute access makes a method anew, so two are the same when they name the same method of the same object.
+    PyObject* methodCompare(PyObject* self, PyObject* other, int op)
+    {
+        if ((op != Py_EQ && op != Py_NE) || !PyObject_TypeCheck(other, methodType))
+            Py_RETURN_NOTIMPLEMENTED;
+        const auto* const left = reinterpret_cast<MethodWrapper*>(self);
+        const auto* const right = reinterpret_cast<MethodWrapper*>(other);
+        const QObject* const object = objectOf(left->owner);
+        const bool sameOwner = left->owner == right->owner || (object && object == objectOf(right->owner));
+        const bool equal = sameOwner && PyUnicode_Compare(left->name, right->name) == 0;
+        return PyBool_FromLong(op == Py_EQ ? equal : !equal);
+    }
+
+    Py_hash_t methodHash(PyObject* self)
+    {
+        const auto* const method = reinterpret_cast<MethodWrapper*>(self);
+        const Py_hash_t name = PyObject_Hash(method->name);
+        if (name == -1)
+            return -1;
+        const auto hash = Py_hash_t(reinterpret_cast<quintptr>(objectOf(method->owner)) >> 4) ^ name;
+        return hash == -1 ? -2 : hash;
+    }
+
     PyMethodDef methodMethods[] = {
         { "connect", methodConnect, METH_O, "connect(callable) calls back whenever the signal is emitted" },
         { "disconnect", methodDisconnect, METH_O, "disconnect(callable) undoes connect(callable)" },
@@ -442,6 +465,8 @@ namespace
         { Py_tp_dealloc, reinterpret_cast<void*>(methodDealloc) },
         { Py_tp_call, reinterpret_cast<void*>(methodCall) },
         { Py_tp_repr, reinterpret_cast<void*>(methodRepr) },
+        { Py_tp_richcompare, reinterpret_cast<void*>(methodCompare) },
+        { Py_tp_hash, reinterpret_cast<void*>(methodHash) },
         { Py_tp_methods, methodMethods },
         { 0, nullptr },
     };
