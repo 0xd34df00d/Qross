@@ -36,9 +36,11 @@ namespace Qross
      *   relative \p file being one in \p directory, and
      *   \c findChild(object, name) for the objects inside it.
      *
-     * What a script makes without a parent belongs to the engine, as any
-     * object without a parent that a slot returns: it goes when the script
-     * lets go of it, and with the engine at the latest.
+     * Everything a script makes this way goes with \p engine, which is at
+     * the next run of the script at the latest: also what it made for a
+     * parent in the application, where it would otherwise pile up run by
+     * run. What has no parent belongs to the engine like any such object
+     * a slot returns, and goes as soon as the script lets go of it.
      */
     void installWidgets(QQmlEngine& engine, const QString& directory);
 }

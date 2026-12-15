@@ -294,10 +294,12 @@ A widget made for a parent that has a layout takes its place in it;
 `addWidget()`, `addLayout()` and, in a form, `addRow()` place the rest.
 `loadUi(file, parent)` loads a form made with Qt Designer, a relative
 file from the directory of the script, and `findChild(object, name)`
-finds the objects inside it. What a script makes without a parent
-belongs to the engine, like any parentless object a slot returns: it
-goes when the script no longer refers to it, and with the next run at
-the latest.
+finds the objects inside it. Everything a script makes this way goes
+with its next run or with the script, also what it put into a window of
+the application, so that a script run again does not find its own
+leftovers there. What has no parent belongs to the engine, like any
+parentless object a slot returns, and goes as soon as the script no
+longer refers to it.
 
 ## Status
 

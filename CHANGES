@@ -81,8 +81,9 @@ Unreleased
   engine. The widget constructors of the QtScript plugin are there
   for a script that switches its widgets option on, in a backend built
   with Qt UiTools (QROSS_JAVASCRIPT_WIDGETS): QFormLayout, loadUi() and
-  findChild() are new, and the plugins of Qt Designer are no longer
-  loaded for them.
+  findChild() are new, the plugins of Qt Designer are no longer loaded
+  for them, and what a script makes goes with its next run or its end,
+  also where it has a parent in the application.
 * Python: rewritten on the C API for Python 3.12 or later, without PyCXX
   and PyQt. Published objects are globals of a fresh module per run,
   registered in sys.modules under a name derived from the script's,

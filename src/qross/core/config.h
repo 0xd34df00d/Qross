@@ -44,8 +44,10 @@ namespace Qross
          * constructor for every widget class QUiLoader has built in and for
          * the common layouts, as in \c new \c QPushButton(parent), and the
          * functions \c loadUi(file, parent) and \c findChild(object, name).
-         * The script fails unless the backend is built with widgets, the
-         * application is a QApplication and the script runs on its thread.
+         * What the script makes goes with its next run or its end, wherever
+         * in the application it was put. The script fails unless the backend
+         * is built with widgets, the application is a QApplication and the
+         * script runs on its thread.
          */
         bool widgets = false;
     };

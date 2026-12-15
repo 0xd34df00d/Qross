@@ -146,17 +146,39 @@ namespace
         return new FormLayout;
     }
 
-    /// What the constructors and functions of an engine call.
+    /// What the constructors and functions of an engine call. It goes with the engine, and with it what it made.
     class Factory : public QObject
     {
         Q_OBJECT
 
         const QString m_directory;
+        QList<QPointer<QObject>> m_made;
+        qsizetype m_tidyAt = 64;
     public:
         Factory(const QString& directory, QObject* parent)
             : QObject(parent)
             , m_directory(directory)
         {
+        }
+
+        ~Factory() override
+        {
+            // The engine deletes what has no parent. What a script made for a parent in the application would stay
+            // there, in the way of the next run and one more of it with every run.
+            for (const QPointer<QObject>& object : std::as_const(m_made))
+            {
+                auto* const widget = qobject_cast<QWidget*>(object.data());
+                if (!widget)
+                {
+                    delete object.data();
+                    continue;
+                }
+                // Out of the application at once, but deleted later: the engine may be going because of a signal
+                // of this very widget.
+                widget->hide();
+                widget->setParent(nullptr);
+                widget->deleteLater();
+            }
         }
 
         Q_INVOKABLE QObject* widget(const QString& className, QObject* parent)
@@ -173,7 +195,7 @@ namespace
             // As in Kross: a widget made for a parent that has a layout takes its place in it.
             if (parentWidget && parentWidget->layout())
                 parentWidget->layout()->addWidget(widget);
-            return widget;
+            return keep(widget);
         }
 
         Q_INVOKABLE QObject* layout(const QString& className, QObject* parent)
@@ -192,7 +214,7 @@ namespace
                 widget->setLayout(layout);
             else if (box)
                 box->addLayout(layout);
-            return layout;
+            return keep(layout);
         }
 
         Q_INVOKABLE QObject* load(const QString& file, QObject* parent)
@@ -208,8 +230,11 @@ namespace
             }
             QWidget* const form = loader().load(&source, parentWidget);
             if (!form)
+            {
                 refuse(this, QStringLiteral("\"%1\" is no form: %2").arg(source.fileName(), loader().errorString()));
-            return form;
+                return nullptr;
+            }
+            return keep(form);
         }
 
         Q_INVOKABLE QObject* child(QObject* parent, const QString& name)
@@ -217,6 +242,18 @@ namespace
             return parent ? parent->findChild<QObject*>(name) : nullptr;
         }
     private:
+        /// Notes \p object as made by the script, forgetting now and then what is gone already.
+        QObject* keep(QObject* object)
+        {
+            if (m_made.size() >= m_tidyAt)
+            {
+                m_made.removeIf([](const QPointer<QObject>& made) { return !made; });
+                m_tidyAt = std::max<qsizetype>(64, 2 * m_made.size());
+            }
+            m_made << object;
+            return object;
+        }
+
         /// \return whether widgets can be made here and \p problem is empty; throws into the engine otherwise.
         bool canMake(const QString& problem)
         {

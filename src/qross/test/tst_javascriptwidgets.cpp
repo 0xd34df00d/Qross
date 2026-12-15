@@ -211,6 +211,77 @@ var failures = [];
         QVERIFY(!child);
     }
 
+    void takesWhatItMadeOutOfTheApplication()
+    {
+        // Two widgets of the application; one has a layout and a label of its own.
+        QWidget panel;
+        auto* const layout = new QVBoxLayout(&panel);
+        layout->addWidget(new QLabel(QStringLiteral("the application's"), &panel));
+        QWidget side;
+        const auto buttons = [&panel] { return panel.findChildren<QPushButton*>().size(); };
+
+        Qross::Config made = config("var button = new QPushButton(Panel); var column = new QVBoxLayout(Side); var edit = new QLineEdit(Side);");
+        made.objects << Qross::Published { &panel, QStringLiteral("Panel") } << Qross::Published { &side, QStringLiteral("Side") };
+        QPointer<QWidget> first;
+        {
+            Qross::Script script(m_manager, made);
+            QVERIFY2(script.run(), describe(script).constData());
+            first = object<QWidget>(script, "button");
+            QCOMPARE(first->parentWidget(), &panel);
+            QCOMPARE(buttons(), 1);
+            QCOMPARE(layout->count(), 2);
+            QVERIFY(side.layout());
+
+            // Every run starts afresh, in the application as much as in the engine: the layout of the first run is
+            // out of the way of the second, and its widgets are out of the windows before anything deletes them.
+            QVERIFY2(script.run(), describe(script).constData());
+            QVERIFY(first);
+            QVERIFY(!first->parentWidget() && !first->isVisible());
+            QCOMPARE(buttons(), 1);
+            QCOMPARE(layout->count(), 2);
+            QCOMPARE(side.findChildren<QLineEdit*>().size(), 1);
+            QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+            QVERIFY(!first);
+
+            script.reset();
+            QCOMPARE(buttons(), 0);
+            QVERIFY(!side.layout());
+            QVERIFY2(script.run(), describe(script).constData());
+            QCOMPARE(buttons(), 1);
+        }
+        QCOMPARE(buttons(), 0);
+        QVERIFY(!side.layout());
+        QVERIFY(side.children().isEmpty());
+        // What the application put there itself is as it was.
+        QCOMPARE(panel.layout(), layout);
+        QCOMPARE(layout->count(), 1);
+        QCOMPARE(panel.findChildren<QLabel*>().size(), 1);
+    }
+
+    void survivesGoingBecauseOfItsOwnWidget()
+    {
+        QWidget panel;
+        new QVBoxLayout(&panel);
+        Qross::Config made = config("var button = new QPushButton(Panel);");
+        made.objects << Qross::Published { &panel, QStringLiteral("Panel") };
+        Qross::Script script(m_manager, made);
+        QVERIFY2(script.run(), describe(script).constData());
+
+        // An application that runs the script again when a button of the script is pressed: the button is in
+        // the middle of its signal when its engine goes.
+        const QPointer<QPushButton> pressed = object<QPushButton>(script, "button");
+        QVERIFY(pressed);
+        int runs = 0;
+        connect(pressed, &QPushButton::clicked, this, [&] { runs += bool(script.run()); });
+        pressed->click();
+        QCOMPARE(runs, 1);
+        QVERIFY(pressed);
+        QCOMPARE(panel.findChildren<QPushButton*>().size(), 1);
+        QVERIFY(object<QPushButton>(script, "button") != pressed);
+        QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+        QVERIFY(!pressed);
+    }
+
     void givesWayToPublishedObjects()
     {
         QObject published;
