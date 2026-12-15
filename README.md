@@ -88,13 +88,13 @@ handlers, but Python and Ruby are one runtime per process: each serves
 one `Manager` at a time and does not start again once that one is gone.
 
 A `Script` is built from a `Config`: a `File` or `Code` source, the
-interpreter (deduced from the file extension when left empty), overrides
-of the backend's options and the objects the script sees. `run()` runs
-the source afresh each time, reading a `File` again; afterwards `call()`
-calls a function the script defined, `evaluate()` runs code in the
-script's context and `functionNames()` lists the functions the script
-defined. `call()` also takes what else the script holds that can be
-called, such as a class or an imported function in Python;
+interpreter (deduced from the file extension when left empty), the
+options and the objects the script sees. `run()` runs the source afresh
+each time, reading a `File` again; afterwards `call()` calls a function
+the script defined, `evaluate()` runs code in the script's context and
+`functionNames()` lists the functions the script defined. `call()` also
+takes what else the script holds that can be called, such as a class or
+an imported function in Python;
 `functionNames(Script::Functions::Callable)` lists those too.
 `run()`, `call()` and `evaluate()` return `std::expected`, with an
 `Error` carrying the message, the trace and the line; `error()` keeps
@@ -217,9 +217,11 @@ Such code of Ruby's own then ends the process, whereas recursion in the
 script or through the application is still stopped.
 
 The JavaScript backend imports QtQml into every engine, which makes
-QModelIndex and its relatives usable from scripts; `.options = { {
-QStringLiteral("qml"), false } }` in the script's `Config` turns that
-off.
+QModelIndex and its relatives usable from scripts; `.options = {
+.javascript = { .qml = false } }` in the script's `Config` turns that
+off. The options have a member for each language that offers a choice,
+and a script reads the one of its own language, so the same options can
+go into every `Config` whatever language the script is in.
 
 ## Status
 

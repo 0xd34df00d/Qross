@@ -12,7 +12,7 @@ Unreleased
   Falcon interpreter entries.
 * API: Action is now Script, built once for a Manager from a Config
   with a File or Code source, the interpreter (deduced from the
-  extension when empty), option overrides and the published objects;
+  extension when empty), the options and the published objects;
   nothing but the objects changes afterwards. run() replaces
   trigger() and returns std::expected; call() and evaluate() return
   the value or an Error of message, trace and line, and error() keeps
@@ -36,7 +36,11 @@ Unreleased
   strictTypesEnabled(), interpreterInfos(), addQObject(), qobject(),
   qobjectNames() and the started/finished signals are gone. The
   constructor takes Settings, what the interpreters start with.
-  InterpreterInfo declares its options as a QVariantMap of defaults.
+* Options are typed. What a script may choose is the Options struct of
+  its Config, with a member for each language that offers a choice;
+  what an interpreter starts with is in the Settings of the Manager.
+  The string-keyed options of InterpreterInfo and of the script are
+  gone.
 * WrapperInterface has a second method to implement, wrappedType(). A
   wrapper passed to a method unwraps only where the parameter has
   exactly the type it names. Kross took it for any type it had no

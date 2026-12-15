@@ -104,7 +104,6 @@ private Q_SLOTS:
         QCOMPARE(script.error()->message, gone);
 
         QVERIFY(!script.context());
-        QCOMPARE(script.option(QStringLiteral("qml"), 7).toInt(), 7);
         QCOMPARE(objects(script), (QMap<QString, QObject*> { { QStringLiteral("Own"), &own } }));
     }
 };

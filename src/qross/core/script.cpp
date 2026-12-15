@@ -73,14 +73,6 @@ QList<Published> Script::publishedObjects() const
     return result;
 }
 
-QVariant Script::option(const QString& name, const QVariant& fallback) const
-{
-    if (const auto it = m_config.options.constFind(name); it != m_config.options.constEnd())
-        return *it;
-    const InterpreterInfo* const info = m_manager ? m_manager->interpreterInfo(m_config.interpreter) : nullptr;
-    return info ? info->optionValue(name, fallback) : fallback;
-}
-
 QByteArray Script::code() const
 {
     return m_code;
@@ -102,9 +94,6 @@ std::expected<Context*, Error> Script::ensureContext()
     InterpreterInfo* const info = m_manager->interpreterInfo(m_config.interpreter);
     if (!info)
         return std::unexpected(Error { QStringLiteral("No such interpreter \"%1\"").arg(m_config.interpreter) });
-    for (const QString& name : m_config.options.keys())
-        if (!info->hasOption(name))
-            return std::unexpected(Error { QStringLiteral("No such option \"%1\" for interpreter \"%2\"").arg(name, m_config.interpreter) });
     const auto interpreter = info->interpreter();
     if (!interpreter)
         return std::unexpected(interpreter.error());

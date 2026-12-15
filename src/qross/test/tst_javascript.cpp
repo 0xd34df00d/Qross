@@ -105,7 +105,7 @@ private Q_SLOTS:
         // for the whole process.
         Host local;
         {
-            Qross::Script plain(m_manager, { .source = Qross::Code { "var row = Local.model().index(1, 0).row;", QStringLiteral("plain") }, .interpreter = QStringLiteral("javascript"), .options = { { QStringLiteral("qml"), false } }, .objects = { { &local, QStringLiteral("Local") } } });
+            Qross::Script plain(m_manager, { .source = Qross::Code { "var row = Local.model().index(1, 0).row;", QStringLiteral("plain") }, .interpreter = QStringLiteral("javascript"), .options = { .javascript = { .qml = false } }, .objects = { { &local, QStringLiteral("Local") } } });
             QVERIFY(plain.run());
             QVERIFY(!plain.evaluate("row")->isValid());
         }
@@ -124,14 +124,6 @@ private Q_SLOTS:
         Qross::Script old(m_manager, { .source = Qross::Code { "var answer = 42;", QStringLiteral("old") }, .interpreter = QStringLiteral("qtscript") });
         QVERIFY(old.run());
         QCOMPARE(old.evaluate("answer")->toInt(), 42);
-    }
-
-    void rejectsUnknownOptions()
-    {
-        Qross::Script script(m_manager, { .source = Qross::Code { "1" }, .interpreter = QStringLiteral("javascript"), .options = { { QStringLiteral("nope"), 1 } } });
-        const auto result = script.run();
-        QVERIFY(!result);
-        QVERIFY(result.error().message.contains(QStringLiteral("nope")));
     }
 
     void reportsSyntaxErrors()

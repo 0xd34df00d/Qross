@@ -73,8 +73,6 @@ namespace Qross
         QString wildcard;
         /// List of mimetypes this interpreter supports.
         QStringList mimetypes;
-        /// The options with their defaults.
-        QVariantMap options;
         /// Lets the plugin be loaded once, whichever threads ask.
         std::once_flag loading;
         /// The \a Interpreter instance, null until the plugin is loaded, or why it did not load.
@@ -83,7 +81,7 @@ namespace Qross
 
 }
 
-InterpreterInfo::InterpreterInfo(Manager* manager, const QString& interpretername, const QString& library, const QString& wildcard, const QStringList& mimetypes, const QVariantMap& options)
+InterpreterInfo::InterpreterInfo(Manager* manager, const QString& interpretername, const QString& library, const QString& wildcard, const QStringList& mimetypes)
     : d(new Private())
 {
     d->manager = manager;
@@ -91,7 +89,6 @@ InterpreterInfo::InterpreterInfo(Manager* manager, const QString& interpreternam
     d->library = library;
     d->wildcard = wildcard;
     d->mimetypes = mimetypes;
-    d->options = options;
 }
 
 InterpreterInfo::~InterpreterInfo()
@@ -118,21 +115,6 @@ const QString InterpreterInfo::wildcard() const
 const QStringList InterpreterInfo::mimeTypes() const
 {
     return d->mimetypes;
-}
-
-bool InterpreterInfo::hasOption(const QString& name) const
-{
-    return d->options.contains(name);
-}
-
-QVariantMap InterpreterInfo::options() const
-{
-    return d->options;
-}
-
-const QVariant InterpreterInfo::optionValue(const QString& name, const QVariant& defaultvalue) const
-{
-    return d->options.value(name, defaultvalue);
 }
 
 std::expected<Interpreter*, Error> InterpreterInfo::interpreter()

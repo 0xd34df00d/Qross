@@ -54,7 +54,7 @@ QQmlEngine& JsContext::createEngine()
 {
     disconnectSignals();
     m_engine = std::make_unique<QQmlEngine>();
-    if (script()->option(QStringLiteral("qml"), true).toBool())
+    if (script()->config().options.javascript.qml)
         importQtQml(*m_engine);
     JsObject::prepareEngine(*m_engine);
 

@@ -84,8 +84,6 @@ namespace Qross
         /// The live objects of the \a Manager and of this script, the script's own replacing namesakes.
         QList<Published> publishedObjects() const;
 
-        /// The option \p name as configured, else the backend's default, else \p fallback.
-        QVariant option(const QString& name, const QVariant& fallback = {}) const;
         /// The source the last run() read, or the \a Code text.
         QByteArray code() const;
 

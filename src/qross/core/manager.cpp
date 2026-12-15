@@ -97,14 +97,14 @@ Manager::Manager(const Settings& settings, QObject* parent)
     // A plugin is only looked for here. Its InterpreterInfo loads it when the interpreter is first asked for,
     // so that an application does not carry the runtimes of languages none of its scripts use.
     const QStringList paths = librarySearchPaths();
-    const auto add = [&](const char* name, const char* library, const char* wildcard, const QStringList& mimetypes, const QVariantMap& options = {}) {
+    const auto add = [&](const char* name, const char* library, const char* wildcard, const QStringList& mimetypes) {
         const QString file = findPlugin(paths, library);
         if (!file.isEmpty())
-            d->interpreterinfos.insert(name, new InterpreterInfo(this, name, file, wildcard, mimetypes, options));
+            d->interpreterinfos.insert(name, new InterpreterInfo(this, name, file, wildcard, mimetypes));
     };
     add("python", QROSS_PYTHON_LIBRARY, "*.py", { "text/x-python" });
     add("ruby", QROSS_RUBY_LIBRARY, "*.rb", { "application/x-ruby", "text/x-ruby" });
-    add("javascript", QROSS_JAVASCRIPT_LIBRARY, "*.js *.es", { "text/javascript", "application/javascript", "application/ecmascript" }, { { QStringLiteral("qml"), true } });
+    add("javascript", QROSS_JAVASCRIPT_LIBRARY, "*.js *.es", { "text/javascript", "application/javascript", "application/ecmascript" });
     d->aliases.insert("qtscript", "javascript");
 
     d->interpreters = d->interpreterinfos.keys();

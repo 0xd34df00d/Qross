@@ -10,7 +10,6 @@
 #include <QtCore/QByteArray>
 #include <QtCore/QList>
 #include <QtCore/QString>
-#include <QtCore/QVariantMap>
 #include "published.h"
 
 namespace Qross
@@ -28,14 +27,36 @@ namespace Qross
         QString name = QStringLiteral("<script>");
     };
 
+    /// What a JavaScript script may choose.
+    struct JavaScriptOptions
+    {
+        /**
+         * Whether the engine imports the QtQml module first, which gives
+         * QModelIndex and its relatives members such as \c row, \c column
+         * and \c data(). The import registers those types for the whole
+         * process, so switching this off only spares the import once any
+         * script has done it.
+         */
+        bool qml = true;
+    };
+
+    /**
+     * What a \a Script may choose, with a member for each language that
+     * offers a choice. A script reads the member of its own language, so
+     * one value serves whatever language a script turns out to be in.
+     */
+    struct Options
+    {
+        JavaScriptOptions javascript = {};
+    };
+
     /// Everything a \a Script is made of.
     struct Config
     {
         std::variant<File, Code> source;
         /// Empty means the interpreter that claims the extension of the file.
         QString interpreter = {};
-        /// Overrides of the backend's options, such as \c qml for JavaScript.
-        QVariantMap options = {};
+        Options options = {};
         QList<Published> objects = {};
     };
 }

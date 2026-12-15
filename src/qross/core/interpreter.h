@@ -21,10 +21,8 @@
 
 #include <expected>
 #include <memory>
-#include <QtCore/QMap>
 #include <QtCore/QObject>
 #include <QtCore/QStringList>
-#include <QtCore/QVariant>
 #include "error.h"
 #include "qrossconfig.h"
 
@@ -69,9 +67,8 @@ namespace Qross
          * \param mimetypes The file mimetype that identifies a by the interpreter
          * supported scripting files. As example Python does define "text/x-python"
          * here while Ruby defines "application/x-ruby" and Java "application/java".
-         * \param options The options the backend declares, with their defaults.
          */
-        InterpreterInfo(Manager* manager, const QString& interpretername, const QString& library, const QString& wildcard, const QStringList& mimetypes, const QVariantMap& options = {});
+        InterpreterInfo(Manager* manager, const QString& interpretername, const QString& library, const QString& wildcard, const QStringList& mimetypes);
 
         /**
          * Destructor.
@@ -99,19 +96,6 @@ namespace Qross
          * \return QStringList with mimetypes like "application/javascript".
          */
         const QStringList mimeTypes() const;
-
-        /// \return whether the backend declares an option \p name.
-        bool hasOption(const QString& name) const;
-
-        /// The options the backend declares, with their defaults.
-        QVariantMap options() const;
-
-        /**
-         * \return the value of the option defined with \p name . If there
-         * doesn't exists an option with such a name, the \p defaultvalue
-         * is returned.
-         */
-        const QVariant optionValue(const QString& name, const QVariant& defaultvalue = QVariant()) const;
 
         /**
          * \return the \a Interpreter instance this \a InterpreterInfo

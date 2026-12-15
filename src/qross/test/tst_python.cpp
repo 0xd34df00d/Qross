@@ -210,6 +210,13 @@ private Q_SLOTS:
         QVERIFY(m_manager->interpreter(QStringLiteral("python")));
     }
 
+    void ignoresOptionsOfOtherLanguages()
+    {
+        Qross::Script script(*m_manager, { .source = Qross::Code { "answer = 42" }, .interpreter = QStringLiteral("python"), .options = { .javascript = { .qml = false } } });
+        QVERIFY2(script.run(), describe(script).constData());
+        QCOMPARE(script.evaluate("answer")->toInt(), 42);
+    }
+
     void reportsSyntaxErrors()
     {
         const auto script = run("ok = 1\nif (");
