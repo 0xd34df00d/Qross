@@ -3,7 +3,6 @@
  * SPDX-License-Identifier: LGPL-2.0-or-later
  **********************************************************************/
 
-#include <qross/core/interpreter.h>
 #include <qross/core/manager.h>
 #include <qross/core/object.h>
 #include <qross/core/script.h>
@@ -46,10 +45,8 @@ class tst_RubySignals : public QObject
 private Q_SLOTS:
     void handsCrashSignalsBackOnRequest()
     {
-        Qross::Manager manager;
-        Qross::InterpreterInfo* const info = manager.interpreterInfo(QStringLiteral("ruby"));
-        QVERIFY(info);
-        QVERIFY(info->setOption(QStringLiteral("crashHandlers"), false));
+        Qross::Manager manager({ .ruby = { .crashHandlers = false } });
+        QVERIFY(manager.hasInterpreter(QStringLiteral("ruby")));
 
         const QList<void*> before = crashHandlers();
         Host local;

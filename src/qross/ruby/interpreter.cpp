@@ -12,6 +12,7 @@
 #include <iterator>
 #include <QtCore/QRegularExpression>
 #include <QtCore/QThread>
+#include "../core/manager.h"
 #include "anchor.h"
 #include "call.h"
 #include "context.h"
@@ -49,8 +50,8 @@ namespace
      * On these Ruby reports a crash, wherever in the process it happened,
      * and aborts. SIGSEGV is also how it learns that code of its own has
      * used up the stack of the machine, which it turns into
-     * SystemStackError. They stay with Ruby unless the application
-     * switches the crashHandlers option off to keep its own handlers.
+     * SystemStackError. They stay with Ruby unless the \a Settings of
+     * the application switch them off to keep its own handlers.
      */
     constexpr int crashSignals[] = { SIGSEGV, SIGBUS, SIGILL };
 
@@ -74,11 +75,6 @@ namespace
                 sigaction(m_signals[i], &m_saved[i], nullptr);
         }
     };
-
-    QString crashHandlersOption()
-    {
-        return QStringLiteral("crashHandlers");
-    }
 
     VALUE requireDate(VALUE)
     {
@@ -210,7 +206,7 @@ void RubyInterpreter::start()
     m_owner = true;
     state = State::Up;
     application.restore();
-    if (!interpreterInfo()->optionValue(crashHandlersOption(), true).toBool())
+    if (!interpreterInfo()->manager()->settings().ruby.crashHandlers)
         crashes.restore();
 
     int status = 0;
@@ -259,9 +255,6 @@ std::expected<std::unique_ptr<Context>, Error> RubyInterpreter::createContext(Sc
         return std::unexpected(claimed.error());
     if (m_failure)
         return std::unexpected(*m_failure);
-    // Read once, when Ruby starts, so a script cannot have it its own way.
-    if (script->config().options.contains(crashHandlersOption()))
-        return std::unexpected(Error { QStringLiteral("The option \"crashHandlers\" is one of the Ruby interpreter, to be set on its InterpreterInfo before Ruby starts") });
     // A context holds Ruby values from the start, and only this thread may tell the collector of them.
     if (const auto thread = requireRubyThread(); !thread)
         return std::unexpected(thread.error());

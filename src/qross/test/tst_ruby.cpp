@@ -4,7 +4,6 @@
  **********************************************************************/
 
 #include <qross/core/context.h>
-#include <qross/core/interpreter.h>
 #include <qross/core/manager.h>
 #include <qross/core/object.h>
 #include <qross/core/script.h>
@@ -227,7 +226,7 @@ private Q_SLOTS:
 
     void leavesCrashSignalsToRubyByDefault()
     {
-        QCOMPARE(m_manager->interpreterInfo(QStringLiteral("ruby"))->optionValue(QStringLiteral("crashHandlers")), QVariant(true));
+        QVERIFY(m_manager->settings().ruby.crashHandlers);
         const auto script = run("nil");
         QVERIFY2(!script->error(), describe(*script).constData());
         struct sigaction crash = {};
@@ -246,14 +245,6 @@ end
 )rb");
         QVERIFY2(result, describe(*script).constData());
         QCOMPARE(result->toString(), QStringLiteral("SystemStackError"));
-    }
-
-    void leavesCrashHandlersToTheInterpreter()
-    {
-        Qross::Script script(*m_manager, { .source = Qross::Code { "1" }, .interpreter = QStringLiteral("ruby"), .options = { { QStringLiteral("crashHandlers"), false } } });
-        const auto result = script.run();
-        QVERIFY(!result);
-        QVERIFY2(result.error().message.contains(QStringLiteral("crashHandlers")), qPrintable(result.error().message));
     }
 
     void reportsSyntaxErrors()

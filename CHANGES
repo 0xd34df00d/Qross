@@ -34,7 +34,8 @@ Unreleased
   removeObject() and publishedObjects(); module(), deleteModules(),
   action(), hasAction(), actionCollection(), executeScriptFile(),
   strictTypesEnabled(), interpreterInfos(), addQObject(), qobject(),
-  qobjectNames() and the started/finished signals are gone.
+  qobjectNames() and the started/finished signals are gone. The
+  constructor takes Settings, what the interpreters start with.
   InterpreterInfo declares its options as a QVariantMap of defaults.
 * WrapperInterface has a second method to implement, wrappedType(). A
   wrapper passed to a method unwraps only where the parameter has
@@ -93,11 +94,10 @@ Unreleased
   or callable. Ruby runs only on the thread that started it. The
   signal handlers it installs for SIGINT, SIGTERM and their like go
   back to the application at once; those for SIGSEGV, SIGBUS and
-  SIGILL stay with Ruby unless the crashHandlers option of the
-  interpreter is switched off with InterpreterInfo::setOption(), which
-  is new. A script that recurses through the application gets
-  SystemStackError before the stack runs out. The safelevel option is
-  gone with $SAFE, as is the QtRuby bridge.
+  SIGILL stay with Ruby unless the Settings of the Manager switch
+  ruby.crashHandlers off. A script that recurses through the
+  application gets SystemStackError before the stack runs out. The
+  safelevel option is gone with $SAFE, as is the QtRuby bridge.
 * Python and Ruby raise OverflowError and RangeError for a number
   beyond the range of the integer parameter or property it is passed
   for.

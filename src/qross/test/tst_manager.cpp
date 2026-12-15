@@ -84,6 +84,18 @@ private Q_SLOTS:
         QCOMPARE(alive, 0);
     }
 
+    void keepsItsSettings()
+    {
+        QObject parent;
+        const Qross::Manager plain(&parent);
+        QCOMPARE(plain.parent(), &parent);
+        QVERIFY(plain.settings().ruby.crashHandlers);
+
+        const Qross::Manager quiet({ .ruby = { .crashHandlers = false } }, &parent);
+        QCOMPARE(quiet.parent(), &parent);
+        QVERIFY(!quiet.settings().ruby.crashHandlers);
+    }
+
     void reportsPluginsThatDoNotLoad()
     {
         QTemporaryDir directory;
@@ -118,18 +130,6 @@ private Q_SLOTS:
 
         QTest::ignoreMessage(QtWarningMsg, QRegularExpression(QRegularExpression::escape(file)));
         QVERIFY(!manager.interpreter(QStringLiteral("ruby")));
-
-        // An option is one of the description, set without the plugin.
-        Qross::InterpreterInfo* const info = manager.interpreterInfo(QStringLiteral("ruby"));
-        QVERIFY(info);
-        const QString option = QStringLiteral("crashHandlers");
-        QCOMPARE(info->optionValue(option), QVariant(true));
-        QCOMPARE(script.option(option), QVariant(true));
-        QVERIFY(info->setOption(option, false));
-        QCOMPARE(info->optionValue(option), QVariant(false));
-        QCOMPARE(script.option(option), QVariant(false));
-        QVERIFY(!info->setOption(QStringLiteral("nope"), 1));
-        QVERIFY(!info->hasOption(QStringLiteral("nope")));
     }
 
     void loadsAPluginWhenItsInterpreterIsFirstUsed()
@@ -137,19 +137,19 @@ private Q_SLOTS:
 #ifndef Q_OS_LINUX
         QSKIP("Tells the libraries of the process from /proc");
 #endif
-        Qross::Manager manager;
+        // Settings for an interpreter are the Manager's to keep until that interpreter starts.
+        Qross::Manager manager({ .ruby = { .crashHandlers = false } });
         const QStringList found = manager.interpreters();
         if (found.isEmpty())
             QSKIP("No interpreter plugin in the search paths");
         QCOMPARE(loadedPlugins(), QStringList());
 
-        // Nor does it take the plugin to describe an interpreter or to set its options.
+        // Nor does it take the plugin to describe an interpreter.
         for (const QString& name : found)
         {
             Qross::InterpreterInfo* const info = manager.interpreterInfo(name);
             QVERIFY(info);
             QVERIFY(!info->wildcard().isEmpty());
-            QCOMPARE(info->setOption(QStringLiteral("crashHandlers"), false), name == QLatin1String("ruby"));
         }
         QCOMPARE(loadedPlugins(), QStringList());
 

@@ -25,6 +25,7 @@ set(qrosscore_HEADERS
     object.h
     published.h
     config.h
+    settings.h
 )
 
 add_library(qrosscore${SHLIB_SUFFIX} SHARED ${qrosscore_SRCS} ${qrosscore_HEADERS})

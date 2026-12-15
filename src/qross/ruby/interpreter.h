@@ -63,9 +63,9 @@ namespace Qross
      * SIGSEGV, SIGBUS and SIGILL stay: they report a crash and let Ruby
      * turn an exhausted stack inside its own code into SystemStackError.
      * An application with a crash handler of its own keeps that by
-     * setting the \c crashHandlers option of the interpreter to false
-     * before Ruby starts; a script cannot set it. A script that recurses
-     * through the application gets SystemStackError either way.
+     * switching \c crashHandlers off in the \a Settings of its
+     * \a Manager. A script that recurses through the application gets
+     * SystemStackError either way.
      *
      * Ruby runs on one thread only, the one that created the interpreter.
      * Scripts and callbacks on other threads are refused rather than run;

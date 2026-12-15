@@ -25,6 +25,7 @@
 #include "metatype.h"
 #include "published.h"
 #include "qrossconfig.h"
+#include "settings.h"
 
 namespace Qross
 {
@@ -37,8 +38,9 @@ namespace Qross
      * The entry point of Qross: it finds the interpreters, publishes the
      * objects every script sees and holds the handlers of custom types.
      *
-     * The application creates the Manager, passes it to each \a Script and
-     * destroys it, though not from within a running script. The destructor
+     * The application creates the Manager, with the \a Settings its
+     * interpreters start with, passes it to each \a Script and destroys
+     * it, though not from within a running script. The destructor
      * shuts the interpreters down, which runs the exit hooks of the scripts
      * and flushes their output. It should therefore run before main()
      * returns, while the objects the scripts use are alive: during static
@@ -58,7 +60,11 @@ namespace Qross
         Q_OBJECT
     public:
         explicit Manager(QObject* parent = nullptr);
+        explicit Manager(const Settings& settings, QObject* parent = nullptr);
         ~Manager() override;
+
+        /// What the constructor was given, or the defaults.
+        const Settings& settings() const;
 
         /// The names of the interpreters whose plugins were found, sorted. Whether a plugin loads shows on first use.
         Q_INVOKABLE QStringList interpreters() const;

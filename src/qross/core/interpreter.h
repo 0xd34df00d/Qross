@@ -114,18 +114,6 @@ namespace Qross
         const QVariant optionValue(const QString& name, const QVariant& defaultvalue = QVariant()) const;
 
         /**
-         * Sets the option \p name to \p value: for the scripts that do
-         * not override it in their \a Config, and for the interpreter
-         * itself, which reads an option such as Ruby's \c crashHandlers
-         * once, when it starts. To be called before scripts use the
-         * interpreter; it does not load the plugin.
-         *
-         * \return whether the backend declares an option \p name; no
-         * other can be set.
-         */
-        bool setOption(const QString& name, const QVariant& value);
-
-        /**
          * \return the \a Interpreter instance this \a InterpreterInfo
          * is the describer for, or why there is none: its plugin does
          * not load or is built for another version of Qross. The first

@@ -37,6 +37,9 @@ namespace Qross
     class Manager::Private
     {
     public:
+        /// What the interpreters start with.
+        Settings settings;
+
         /// List of \a InterpreterInfo instances.
         QHash<QString, InterpreterInfo*> interpreterinfos;
 
@@ -80,9 +83,15 @@ namespace
 }
 
 Manager::Manager(QObject* parent)
+    : Manager(Settings {}, parent)
+{
+}
+
+Manager::Manager(const Settings& settings, QObject* parent)
     : QObject(parent)
     , d(new Private())
 {
+    d->settings = settings;
     setObjectName("Qross");
 
     // A plugin is only looked for here. Its InterpreterInfo loads it when the interpreter is first asked for,
@@ -94,7 +103,7 @@ Manager::Manager(QObject* parent)
             d->interpreterinfos.insert(name, new InterpreterInfo(this, name, file, wildcard, mimetypes, options));
     };
     add("python", QROSS_PYTHON_LIBRARY, "*.py", { "text/x-python" });
-    add("ruby", QROSS_RUBY_LIBRARY, "*.rb", { "application/x-ruby", "text/x-ruby" }, { { QStringLiteral("crashHandlers"), true } });
+    add("ruby", QROSS_RUBY_LIBRARY, "*.rb", { "application/x-ruby", "text/x-ruby" });
     add("javascript", QROSS_JAVASCRIPT_LIBRARY, "*.js *.es", { "text/javascript", "application/javascript", "application/ecmascript" }, { { QStringLiteral("qml"), true } });
     d->aliases.insert("qtscript", "javascript");
 
@@ -114,6 +123,11 @@ Manager::~Manager()
     // After the interpreters, so that their exit hooks convert as the scripts did.
     qDeleteAll(d->wrappers);
     delete d;
+}
+
+const Settings& Manager::settings() const
+{
+    return d->settings;
 }
 
 bool Manager::hasInterpreter(const QString& name) const

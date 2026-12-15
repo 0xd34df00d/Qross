@@ -206,18 +206,15 @@ keeps its handlers for SIGSEGV, SIGBUS and SIGILL: they report a crash,
 and SIGSEGV is how Ruby notices that code of its own, such as `inspect`
 on a deeply nested array, has used up the stack, which it then turns
 into `SystemStackError`. An application with a crash handler of its own
-keeps that one by switching Ruby's off before the first Ruby script runs:
+keeps that one by switching Ruby's off in the `Settings` its `Manager` is
+made with:
 
 ```cpp
-#include <qross/core/interpreter.h>
-
-if (Qross::InterpreterInfo* const ruby = manager.interpreterInfo(QStringLiteral("ruby")))
-    ruby->setOption(QStringLiteral("crashHandlers"), false);
+Qross::Manager manager({ .ruby = { .crashHandlers = false } });
 ```
 
-The call only records the setting; it loads no plugin and starts no
-Ruby. Such code of Ruby's own then ends the process, whereas recursion in
-the script or through the application is still stopped.
+Such code of Ruby's own then ends the process, whereas recursion in the
+script or through the application is still stopped.
 
 The JavaScript backend imports QtQml into every engine, which makes
 QModelIndex and its relatives usable from scripts; `.options = { {
