@@ -61,11 +61,13 @@ QJSValue ObjectValue::value() const
 void JsObject::prepareEngine(QJSEngine& engine)
 {
     // The marker is wrapped by this engine only, so qjsEngine() finds the
-    // engine from it. The closure keeps the wrapper alive.
+    // engine from it. It is a property to read rather than a function to
+    // call: the engine refuses calls once a script has all but used up
+    // the stack, which is when a call from C++ most needs its object.
     auto* const marker = new QObject(&engine);
     const QJSValue plant = engine.evaluate(QStringLiteral(R"js(
         (function(name, marker) {
-            Object.defineProperty(Object.prototype, name, { value: function() { return marker; } });
+            Object.defineProperty(Object.prototype, name, { value: marker });
         })
     )js"));
     plant.call({ EngineLookup, engine.newQObject(marker) });
@@ -73,8 +75,7 @@ void JsObject::prepareEngine(QJSEngine& engine)
 
 Object::Ptr JsObject::fromValue(const QJSValue& value)
 {
-    const QJSValue lookup = value.property(EngineLookup);
-    QObject* const marker = lookup.isCallable() ? lookup.call().toQObject() : nullptr;
+    QObject* const marker = value.property(EngineLookup).toQObject();
     QJSEngine* const engine = marker ? qjsEngine(marker) : nullptr;
     if (!engine)
     {

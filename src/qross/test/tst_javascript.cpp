@@ -21,6 +21,7 @@ class Host : public QObject
     Q_OBJECT
 
     Qross::Object::Ptr m_kept;
+    QStringList m_failures;
     QStringListModel m_model { QStringList({ QStringLiteral("alpha"), QStringLiteral("beta") }), this };
 public:
     enum Mode
@@ -34,6 +35,7 @@ public:
     void forget() { m_kept.reset(); }
     int listeners() const { return receivers(SIGNAL(fired(int))) + receivers(SIGNAL(named(QString))); }
     int printers() const { return receivers(SIGNAL(print(QString))); }
+    QStringList failures() const { return m_failures; }
 Q_SIGNALS:
     void fired(int n);
     void named(const QString& name);
@@ -49,6 +51,14 @@ public Q_SLOTS:
     QVariant call(Qross::Object::Ptr object, const QString& method, const QVariantList& args = QVariantList())
     {
         return object ? object->callMethod(method, args).value_or(QVariant()) : QVariant();
+    }
+    /// call() that keeps why it failed.
+    QVariant relay(Qross::Object::Ptr object, const QString& method, const QVariantList& args = QVariantList())
+    {
+        const auto result = object ? object->callMethod(method, args) : std::unexpected(Qross::Error { QStringLiteral("no object arrived") });
+        if (!result)
+            m_failures << result.error().message;
+        return result.value_or(QVariant());
     }
 };
 
@@ -536,6 +546,18 @@ private Q_SLOTS:
         script->reset();
         QVERIFY(!kept->callMethod(QStringLiteral("answer")));
         QVERIFY(kept->methodNames().isEmpty());
+    }
+
+    void reportsCallbacksBeyondTheStack()
+    {
+        QTest::failOnWarning();
+        const auto script = run("var ball = { bounce: function(n) { return Global.relay(ball, 'bounce', [n + 1]); } };");
+        QVERIFY2(!script->error(), describe(*script).constData());
+        QVERIFY(script->evaluate("ball.bounce(0)"));
+        const QStringList failures = m_global.failures();
+        QCOMPARE(failures.size(), 1);
+        QVERIFY2(failures.first().startsWith(QStringLiteral("RangeError")), qPrintable(failures.first()));
+        QCOMPARE(script->evaluate("1 + 1")->toInt(), 2);
     }
 
     void startsAfreshOnRerun()
