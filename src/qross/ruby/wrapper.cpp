@@ -16,6 +16,7 @@
 #include <QtCore/QSequentialIterable>
 #include <QtCore/QSet>
 #include <QtCore/QVarLengthArray>
+#include "../core/metafunction.h"
 #include "../core/number.h"
 #include "../core/object.h"
 #include "../core/wrapperinterface.h"
@@ -413,6 +414,21 @@ namespace
         return fromString(QString::fromLatin1((*object)->metaObject()->className()));
     }
 
+    Result childrenImpl(VALUE self)
+    {
+        const auto object = liveObject(self);
+        if (!object)
+            return std::unexpected(object.error());
+        const VALUE children = rb_ary_new();
+        for (QObject* const child : (*object)->children())
+        {
+            // The relays of the connections scripts made can be children of the sender, and are not for scripts to see.
+            if (!dynamic_cast<MetaFunction*>(child))
+                rb_ary_push(children, wrapObject(child));
+        }
+        return children;
+    }
+
     /// \return the signal \p spec names: a signature picks one overload, a bare name takes the first.
     QMetaMethod findSignal(const QMetaObject* meta, const QByteArray& spec)
     {
@@ -619,6 +635,7 @@ namespace
         rb_define_method(klass, "property", Method<propertyImpl>::call, 1);
         rb_define_method(klass, "setProperty", Method<setPropertyImpl>::call, 2);
         rb_define_method(klass, "className", Method<classNameImpl>::call, 0);
+        rb_define_method(klass, "children", Method<childrenImpl>::call, 0);
         rb_define_method(klass, "connect", Method<connectImpl>::call, -1);
         rb_define_method(klass, "disconnect", Method<disconnectImpl>::call, -1);
         rb_define_method(klass, "==", Method<equalImpl>::call, 1);

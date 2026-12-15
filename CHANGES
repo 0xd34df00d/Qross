@@ -85,7 +85,7 @@ Unreleased
   which replaces the import hook; signals have connect() and
   disconnect(); script objects travel to C++ as Qross::Object::Ptr and
   come back as the same object; lists of QObject subclasses convert
-  through the metatype system. The interpreter starts on first use,
+  through the metatype system; children() lists the child objects. The interpreter starts on first use,
   releases the GIL between calls so that signals reach callables from
   any thread, and finalizes with the Manager. The directory of the
   script is appended to sys.path.
@@ -95,7 +95,7 @@ Unreleased
   variables across evaluate(); each QMetaObject gets a Ruby class under
   Qross:: with slots, signals, properties and enum keys as methods;
   connect() and disconnect() take a signal name or signature and a block
-  or callable. Ruby runs only on the thread that started it. The
+  or callable; children lists the child objects. Ruby runs only on the thread that started it. The
   signal handlers it installs for SIGINT, SIGTERM and their like go
   back to the application at once; those for SIGSEGV, SIGBUS and
   SIGILL stay with Ruby unless the Settings of the Manager switch

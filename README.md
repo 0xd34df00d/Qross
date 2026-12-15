@@ -180,10 +180,12 @@ it is passed for cannot hold, with `OverflowError` and `RangeError`,
 rather than let it wrap around.
 
 Objects stay owned by the application; a wrapper of an object that has
-been deleted raises an error when used. The JavaScript engine follows the
-QML ownership rules, so a parentless QObject returned from a slot becomes
-garbage-collectable by the engine unless it is given a parent or
-`QJSEngine::CppOwnership`.
+been deleted raises an error when used. In Python and Ruby a wrapper also
+answers `className()`, `property(name)`, `setProperty(name, value)` and
+`children()`, each of which gives way to a member of the object with the
+same name. The JavaScript engine follows the QML ownership rules, so a
+parentless QObject returned from a slot becomes garbage-collectable by
+the engine unless it is given a parent or `QJSEngine::CppOwnership`.
 
 A script runs on the thread that calls its `run()`, `call()` or
 `evaluate()`. Python callables can be called from any thread. Ruby runs

@@ -14,6 +14,7 @@
 #include <QtCore/QRect>
 #include <QtCore/QSequentialIterable>
 #include <QtCore/QVarLengthArray>
+#include "../core/metafunction.h"
 #include "../core/number.h"
 #include "../core/object.h"
 #include "../core/wrapperinterface.h"
@@ -628,6 +629,26 @@ namespace
         return object ? PyUnicode_FromString(object->metaObject()->className()) : nullptr;
     }
 
+    PyObject* objectChildren(PyObject* self, PyObject*)
+    {
+        QObject* const object = liveObject(self);
+        if (!object)
+            return nullptr;
+        Ref children(PyList_New(0));
+        if (!children)
+            return nullptr;
+        for (QObject* const child : object->children())
+        {
+            // The relays of the connections scripts made are children of the sender, and not for scripts to see.
+            if (dynamic_cast<MetaFunction*>(child))
+                continue;
+            const Ref wrapper(wrapObject(child));
+            if (!wrapper || PyList_Append(children.get(), wrapper.get()) < 0)
+                return nullptr;
+        }
+        return children.release();
+    }
+
     PyObject* objectDir(PyObject* self, PyObject*)
     {
         QObject* const object = liveObject(self);
@@ -648,7 +669,7 @@ namespace
             add(it.key());
         for (auto it = index.enums.cbegin(); it != index.enums.cend(); ++it)
             add(it.key());
-        for (const char* name : { "property", "setProperty", "className" })
+        for (const char* name : { "property", "setProperty", "className", "children" })
             add(name);
         return names.release();
     }
@@ -657,6 +678,7 @@ namespace
         { "property", objectProperty, METH_O, "property(name) -> the value of a static or dynamic property" },
         { "setProperty", objectSetProperty, METH_VARARGS, "setProperty(name, value) sets a static or dynamic property" },
         { "className", objectClassName, METH_NOARGS, "className() -> the C++ class name" },
+        { "children", objectChildren, METH_NOARGS, "children() -> the child objects" },
         { "__dir__", objectDir, METH_NOARGS, nullptr },
         { nullptr, nullptr, 0, nullptr },
     };

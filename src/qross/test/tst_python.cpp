@@ -5,6 +5,7 @@
 
 #include <qross/core/context.h>
 #include <qross/core/manager.h>
+#include <qross/core/metafunction.h>
 #include <qross/core/object.h>
 #include <qross/core/script.h>
 #include <qross/core/wrapperinterface.h>
@@ -22,6 +23,7 @@
 #include <QtCore/QSize>
 #include <QtCore/QStringListModel>
 #include <QtCore/QThread>
+#include <QtCore/QTimer>
 #include <QtTest/QTest>
 
 struct ReentrantArgument
@@ -173,6 +175,15 @@ public Q_SLOTS:
     {
         return object ? object->callMethod(method, args).value_or(QVariant()) : QVariant();
     }
+};
+
+/// A relay like those the backends make for the connections of scripts.
+class Relay : public Qross::MetaFunction
+{
+public:
+    using MetaFunction::MetaFunction;
+protected:
+    void callback(const QVariantList&) override { }
 };
 
 class tst_Python : public QObject
@@ -539,6 +550,35 @@ checks = [
         QCOMPARE(local.seen(), QVariantList({ 3 }));
         QCOMPARE(local.listeners(), 0);
         QCOMPARE(script->evaluate("checks")->toList(), QVariantList(8, true));
+    }
+
+    void listsChildren()
+    {
+        Host local;
+        QObject first(&local);
+        first.setObjectName(QStringLiteral("first"));
+        Relay relay(&local, QMetaMethod::fromSignal(&Host::fired));
+        relay.setParent(&local);
+        QTimer second(&local);
+        second.setObjectName(QStringLiteral("second"));
+        QObject nested(&second);
+
+        const auto script = run(R"py(
+kids = Local.children()
+described = [(kid.className(), kid.objectName) for kid in kids]
+nested = [len(kid.children()) for kid in kids]
+same = Local.children()[1] == kids[1] and 'children' in dir(Local)
+)py",
+            &local);
+        QVERIFY2(!script->error(), describe(*script).constData());
+        const QVariantList expected {
+            QVariantList { QStringLiteral("QStringListModel"), QString() },
+            QVariantList { QStringLiteral("QObject"), QStringLiteral("first") },
+            QVariantList { QStringLiteral("QTimer"), QStringLiteral("second") },
+        };
+        QCOMPARE(script->evaluate("described")->toList(), expected);
+        QCOMPARE(script->evaluate("nested")->toList(), QVariantList({ 0, 0, 1 }));
+        QCOMPARE(script->evaluate("same")->toBool(), true);
     }
 
     void dropsConnectionsWithTheScript()
