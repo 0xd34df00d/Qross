@@ -48,6 +48,9 @@ namespace Qross
      */
     PyObject* castToBinding(PyObject* module, PyObject* args);
 
+    /// \return whether a script has loaded PySide6 or PyQt6, on whichever Qt.
+    bool bindingsLoaded();
+
     /// Lets go of the classes of the bindings, which has to happen before Python goes.
     void forgetBindings();
 }

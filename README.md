@@ -217,6 +217,13 @@ value of a `qross.Variant` as a copy. With both bindings loaded, values
 arrive as objects of PySide6. What a cast made raises `RuntimeError`
 once C++ has deleted the object, as the wrappers of Qross do.
 
+What a script does with a binding stays in the application: a signal it
+connected, a widget it gave a parent. All of that calls into Python when
+it is used or destroyed, so once a script has loaded a binding, Python is
+left running when the `Manager` goes. The exit hooks of the scripts run
+and their output is flushed then as always, and Python serves no further
+`Manager`.
+
 Objects stay owned by the application; a wrapper of an object that has
 been deleted raises an error when used. In Python and Ruby a wrapper also
 answers `className()`, `property(name)`, `setProperty(name, value)` and

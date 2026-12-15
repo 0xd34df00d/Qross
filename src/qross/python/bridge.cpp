@@ -13,7 +13,6 @@
 #include "../core/qrossconfig.h"
 #include "gil.h"
 #include "handle.h"
-#include "interpreter.h"
 #include "ref.h"
 #include "wrapper.h"
 
@@ -280,7 +279,8 @@ namespace
         }
         binding.watched.insert(object, weak);
         QObject::connect(object, &QObject::destroyed, [&binding](QObject* gone) {
-            if (!pythonRunning())
+            // Python outlives the Manager once a binding is loaded, and this has its work until Python itself is gone.
+            if (!Py_IsInitialized())
                 return;
             const Gil gil;
             // Whoever deletes the object may be in the middle of raising something.
@@ -433,6 +433,14 @@ PyObject* Qross::castToBinding(PyObject*, PyObject* args)
     }
     PyErr_Format(PyExc_TypeError, "cast() expects an object or a value that Qross handed out, not %s", Py_TYPE(object)->tp_name);
     return nullptr;
+}
+
+bool Qross::bindingsLoaded()
+{
+    for (const Binding& binding : bindings)
+        if (loaded(binding.helper))
+            return true;
+    return false;
 }
 
 void Qross::forgetBindings()

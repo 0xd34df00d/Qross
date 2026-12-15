@@ -21,11 +21,28 @@ using namespace Qross;
 namespace
 {
     PythonInterpreter* serving = nullptr;
-    bool finalized = false;
+    /// Set when the interpreter that started Python goes: Python is finalized then, or left to the Qt bindings.
+    bool ended = false;
 
     QString textOf(PyObject* object)
     {
         return object && PyUnicode_Check(object) ? toString(object) : QString();
+    }
+
+    /// What finalizing does for the scripts: their exit hooks run and what they printed is written out.
+    void runExitHooks()
+    {
+        const Ref atexit(PyImport_ImportModule("atexit"));
+        const Ref ran(atexit ? PyObject_CallMethod(atexit.get(), "_run_exitfuncs", nullptr) : nullptr);
+        if (!ran)
+            PyErr_Clear();
+        for (const char* const stream : { "stdout", "stderr" })
+        {
+            PyObject* const file = PySys_GetObject(stream);
+            const Ref flushed(file && file != Py_None ? PyObject_CallMethod(file, "flush", nullptr) : nullptr);
+            if (!flushed)
+                PyErr_Clear();
+        }
     }
 }
 
@@ -42,7 +59,7 @@ std::expected<void, Error> PythonInterpreter::claim()
         return {};
     if (serving)
         return std::unexpected(Error { QStringLiteral("Python already serves another Manager") });
-    if (finalized)
+    if (ended)
         return std::unexpected(Error { QStringLiteral("Python cannot start again in this process") });
     serving = this;
     if (!Py_IsInitialized())
@@ -84,9 +101,20 @@ PythonInterpreter::~PythonInterpreter()
     if (m_mainThread)
     {
         PyEval_RestoreThread(m_mainThread);
-        forgetBindings();
-        Py_FinalizeEx();
-        finalized = true;
+        if (bindingsLoaded())
+        {
+            // What a script did with PySide6 or PyQt6 stays behind in the application: the connections it made to
+            // signals, the widgets it gave a parent. All of that calls into Python whenever it is used or destroyed,
+            // so Python stays for as long as the process does, and only what the Manager promises happens here.
+            runExitHooks();
+            PyEval_SaveThread();
+        }
+        else
+        {
+            forgetBindings();
+            Py_FinalizeEx();
+        }
+        ended = true;
         // An exit hook can connect again, and a relay left behind would call into what is gone.
         PythonFunction::deleteAll();
     }
@@ -96,7 +124,7 @@ PythonInterpreter::~PythonInterpreter()
 
 bool Qross::pythonRunning()
 {
-    return !finalized && Py_IsInitialized();
+    return !ended && Py_IsInitialized();
 }
 
 std::expected<void, Error> Qross::requirePython()

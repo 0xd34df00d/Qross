@@ -32,6 +32,13 @@ namespace Qross
      * and its modules, which keeps them light and gives them a common
      * \c sys.path.
      *
+     * Once a script has loaded PySide6 or PyQt6, Python is not shut down
+     * but left running: what the script did with the binding stays in the
+     * application and calls into Python later, a signal it connected as
+     * much as a widget that is destroyed. The exit hooks of the scripts run
+     * and their output is flushed all the same, and Python serves no
+     * \a Manager after that one.
+     *
      * The process has one Python, which serves one \a Manager at a time:
      * while it does, the interpreter of another Manager reports an error
      * from createContext(). So does every interpreter once the one that

@@ -6,6 +6,7 @@
 #include <qross/core/manager.h>
 #include <qross/core/script.h>
 #include <memory>
+#include <optional>
 #include <QtCore/QStringListModel>
 #include <QtGui/QFont>
 #include <QtTest/QTest>
@@ -55,7 +56,7 @@ class tst_PythonBindings : public QObject
     Q_OBJECT
 
     const QByteArray m_binding = qgetenv("QROSS_TEST_BINDING");
-    Qross::Manager m_manager;
+    std::optional<Qross::Manager> m_manager { std::in_place };
     Host m_host;
     QLabel m_label { QStringLiteral("host label") };
     bool m_available = false;
@@ -67,7 +68,7 @@ class tst_PythonBindings : public QObject
     std::unique_ptr<Qross::Script> run(QByteArray code)
     {
         code.replace("$B", package());
-        auto script = std::make_unique<Qross::Script>(m_manager, Qross::Config { .source = Qross::Code { code, QStringLiteral("tst") }, .interpreter = QStringLiteral("python") });
+        auto script = std::make_unique<Qross::Script>(*m_manager, Qross::Config { .source = Qross::Code { code, QStringLiteral("tst") }, .interpreter = QStringLiteral("python") });
         (void)script->run();
         return script;
     }
@@ -86,8 +87,8 @@ private Q_SLOTS:
     {
         QVERIFY2(m_binding == "PySide6" || m_binding == "PyQt6" || both(), "QROSS_TEST_BINDING names PySide6, PyQt6 or both");
         m_host.setObjectName(QStringLiteral("Local"));
-        m_manager.addObject(&m_host);
-        m_manager.addObject(&m_label, QStringLiteral("Label"));
+        m_manager->addObject(&m_host);
+        m_manager->addObject(&m_label, QStringLiteral("Label"));
     }
 
     void handsOutHandlesUntilABindingIsLoaded()
@@ -327,6 +328,38 @@ if available:
         if (!script->evaluate("available")->toBool())
             QSKIP("PyQt6 is not installed");
         QCOMPARE(script->evaluate("checks")->toList(), allTrue(2));
+    }
+
+    void leavesPythonRunningForTheBinding()
+    {
+        // The last test: it ends the Manager, and Python with it as far as Qross goes.
+        if (!m_available)
+            QSKIP("No binding");
+        QWidget window;
+        m_manager->addObject(&window, QStringLiteral("Window"));
+        auto script = run(R"py(
+import atexit
+import qross
+from $B import QtWidgets
+
+window = qross.cast(Window, QtWidgets.QWidget)
+window.windowTitleChanged.connect(lambda title, see=Local.see: see('heard ' + title))
+label = QtWidgets.QLabel('made in Python', window)
+atexit.register(lambda see=Local.see: see('exit hook'))
+)py");
+        QVERIFY2(!script->error(), describe(*script).constData());
+        script.reset();
+        const qsizetype seen = m_host.seen().size();
+
+        m_manager.reset();
+        // The exit hooks run with the Manager, as they do without a binding.
+        QCOMPARE(m_host.seen().mid(seen), QVariantList({ QStringLiteral("exit hook") }));
+
+        // What the script connected through the binding is still served, and the widget it made
+        // goes with the window at the end of this function. Either would crash without Python.
+        window.setWindowTitle(QStringLiteral("after the Manager"));
+        QCOMPARE(m_host.seen().mid(seen + 1), QVariantList({ QStringLiteral("heard after the Manager") }));
+        QCOMPARE(window.findChildren<QLabel*>().size(), 1);
     }
 };
 
