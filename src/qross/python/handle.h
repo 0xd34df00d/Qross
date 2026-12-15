@@ -25,4 +25,7 @@ namespace Qross
 
     /// \return the value \p object holds, or null if it is no handle.
     const QVariant* unwrapValue(PyObject* object);
+
+    /// Makes the type of the handles the \c Variant of \p module; false with the exception raised if that fails.
+    bool addHandleType(PyObject* module);
 }

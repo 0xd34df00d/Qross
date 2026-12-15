@@ -911,6 +911,24 @@ for attempt in (lambda: Local.worth(token), lambda: hash(token), lambda: type(to
         QCOMPARE(second->toModelIndex().row(), 1);
     }
 
+    void offersItsTypesInAModule()
+    {
+        Host local;
+        const auto script = run(R"py(
+import qross
+
+checks = [
+    type(Local) is qross.QObject,
+    isinstance(Local.see, qross.Method),
+    isinstance(Local.token(), qross.Variant),
+    qross.__name__ == 'qross',
+]
+)py",
+            &local);
+        QVERIFY2(!script->error(), describe(*script).constData());
+        QCOMPARE(script->evaluate("checks")->toList(), QVariantList(4, true));
+    }
+
     void carriesLoneSurrogates()
     {
         const auto script = run(R"py(

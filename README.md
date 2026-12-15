@@ -184,7 +184,9 @@ A value of any other type, such as a QFont or a type of the
 application, reaches a script as an opaque value. The script cannot look
 into it, but can keep it and pass it back, where C++ finds the value
 again. In Python and Ruby it is a `qross.Variant` or `Qross::Variant`,
-which also answers `typeName()` and compares with `==`.
+which also answers `typeName()` and compares with `==`. A Python script
+that imports `qross` finds the types of what it is handed there:
+`qross.QObject`, `qross.Method` and `qross.Variant`.
 
 Objects stay owned by the application; a wrapper of an object that has
 been deleted raises an error when used. In Python and Ruby a wrapper also

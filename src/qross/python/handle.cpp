@@ -69,13 +69,18 @@ namespace
         Py_TPFLAGS_DEFAULT | Py_TPFLAGS_IMMUTABLETYPE | Py_TPFLAGS_DISALLOW_INSTANTIATION,
         handleSlots,
     };
+
+    bool ensureType()
+    {
+        if (!handleType)
+            handleType = reinterpret_cast<PyTypeObject*>(PyType_FromSpec(&handleSpec));
+        return handleType;
+    }
 }
 
 PyObject* Qross::wrapValue(const QVariant& value)
 {
-    if (!handleType)
-        handleType = reinterpret_cast<PyTypeObject*>(PyType_FromSpec(&handleSpec));
-    if (!handleType)
+    if (!ensureType())
         return nullptr;
     auto* const handle = reinterpret_cast<Handle*>(handleType->tp_alloc(handleType, 0));
     if (!handle)
@@ -87,4 +92,9 @@ PyObject* Qross::wrapValue(const QVariant& value)
 const QVariant* Qross::unwrapValue(PyObject* object)
 {
     return handleType && PyObject_TypeCheck(object, handleType) ? reinterpret_cast<Handle*>(object)->value : nullptr;
+}
+
+bool Qross::addHandleType(PyObject* module)
+{
+    return ensureType() && PyModule_AddObjectRef(module, "Variant", reinterpret_cast<PyObject*>(handleType)) == 0;
 }

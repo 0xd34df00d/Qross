@@ -743,3 +743,8 @@ QObject* Qross::unwrapObject(PyObject* object)
 {
     return isWrapper(object) ? objectOf(object) : nullptr;
 }
+
+bool Qross::addWrapperTypes(PyObject* module)
+{
+    return ensureTypes() && PyModule_AddObjectRef(module, "QObject", reinterpret_cast<PyObject*>(objectType)) == 0 && PyModule_AddObjectRef(module, "Method", reinterpret_cast<PyObject*>(methodType)) == 0;
+}

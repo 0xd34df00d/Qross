@@ -8,6 +8,8 @@
 #include "interpreter.h"
 #include "context.h"
 #include "function.h"
+#include "gil.h"
+#include "module.h"
 #include "ref.h"
 #include "variant.h"
 
@@ -43,7 +45,13 @@ std::expected<void, Error> PythonInterpreter::claim()
         return std::unexpected(Error { QStringLiteral("Python cannot start again in this process") });
     serving = this;
     if (!Py_IsInitialized())
+    {
         start();
+        return {};
+    }
+    const Gil gil;
+    if (!registerModule())
+        m_failure = takeException();
     return {};
 }
 
@@ -61,6 +69,8 @@ void PythonInterpreter::start()
         m_failure = Error { QStringLiteral("Python failed to start: %1").arg(QString::fromUtf8(status.err_msg ? status.err_msg : "no details")) };
         return;
     }
+    if (!registerModule())
+        m_failure = takeException();
     // Released here and taken per call, so that callbacks work from any thread.
     m_mainThread = PyEval_SaveThread();
 }

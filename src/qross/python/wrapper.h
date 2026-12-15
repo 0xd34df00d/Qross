@@ -28,4 +28,7 @@ namespace Qross
 
     /// \return the wrapped object, or null if \p object is no wrapper or its object is gone.
     QObject* unwrapObject(PyObject* object);
+
+    /// Makes the types of the wrappers and of their methods the \c QObject and \c Method of \p module; false with the exception raised if that fails.
+    bool addWrapperTypes(PyObject* module);
 }
