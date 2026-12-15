@@ -14,9 +14,10 @@
 namespace Qross
 {
     /**
-     * \return the Ruby counterpart of \p value, or a TypeError when there
-     * is none. Pointers to QObjects become wrappers, after the type handlers
-     * of the \a Manager had their say.
+     * \return the Ruby counterpart of \p value, or the exception that
+     * making it raised. Pointers to QObjects become wrappers, after the type
+     * handlers of the \a Manager had their say, and a value of a type
+     * without a counterpart comes in a handle, see wrapValue().
      *
      * Strings come back in UTF-8 and byte arrays as binary strings. Sizes,
      * points and rectangles are arrays of numbers, dates are Date objects
@@ -30,9 +31,9 @@ namespace Qross
     /**
      * \return the C++ counterpart of \p value, or the exception that stands
      * for a value beyond what its C++ type holds, such as a Time outside
-     * the range of QDateTime. Values without a counterpart, such as
-     * instances of script classes, travel as an \a Object::Ptr and come
-     * back unchanged.
+     * the range of QDateTime. A handle gives the value it holds. Values
+     * without a counterpart, such as instances of script classes, travel as
+     * an \a Object::Ptr and come back unchanged.
      */
     std::expected<QVariant, VALUE> toVariant(VALUE value);
 

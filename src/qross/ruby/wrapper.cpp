@@ -211,6 +211,13 @@ namespace
             argument.value = (type.flags() & QMetaType::IsPointer) ? QVariant(type, &pointer) : QVariant(type, pointer);
             return {};
         }
+        if (const QVariant* const held = unwrapValue(value))
+        {
+            argument.value = *held;
+            if (held->metaType() == type || argument.value.convert(type))
+                return {};
+            return fail(rb_eTypeError, QStringLiteral("cannot pass a %1 as %2").arg(QString::fromLatin1(held->typeName()), QString::fromLatin1(type.name())));
+        }
         if (convertGeometry(value, type, argument))
             return {};
 
@@ -704,6 +711,61 @@ namespace
         defineMembers(klass, meta);
         return klass;
     }
+
+    void freeValue(void* pointer)
+    {
+        delete static_cast<QVariant*>(pointer);
+    }
+
+    size_t valueSize(const void*)
+    {
+        return sizeof(QVariant);
+    }
+
+    const rb_data_type_t valueType = {
+        .wrap_struct_name = "Qross::Variant",
+        .function = { .dmark = nullptr, .dfree = freeValue, .dsize = valueSize },
+        .flags = RUBY_TYPED_FREE_IMMEDIATELY,
+    };
+
+    const QVariant& valueOf(VALUE self)
+    {
+        return *static_cast<const QVariant*>(RTYPEDDATA_DATA(self));
+    }
+
+    Result typeNameImpl(VALUE self)
+    {
+        return fromString(QString::fromLatin1(valueOf(self).typeName()));
+    }
+
+    Result sameValueImpl(VALUE self, VALUE other)
+    {
+        // A type without an equality operator makes no two values equal, not even a value and itself.
+        return unwrapValue(other) && (self == other || valueOf(self) == valueOf(other)) ? Qtrue : Qfalse;
+    }
+
+    Result inspectValueImpl(VALUE self)
+    {
+        return fromString(QStringLiteral("#<Qross::Variant of %1>").arg(QString::fromLatin1(valueOf(self).typeName())));
+    }
+
+    VALUE valueClass()
+    {
+        // Never destroyed, for the same reason as the cache of indexOf().
+        static VALUE* const slot = [] {
+            const VALUE klass = rb_class_new(rb_cObject);
+            auto* const registered = new VALUE(klass);
+            rb_gc_register_address(registered);
+            rb_undef_alloc_func(klass);
+            rb_define_method(klass, "typeName", Method<typeNameImpl>::call, 0);
+            rb_define_method(klass, "==", Method<sameValueImpl>::call, 1);
+            rb_define_method(klass, "inspect", Method<inspectValueImpl>::call, 0);
+            rb_define_method(klass, "to_s", Method<inspectValueImpl>::call, 0);
+            nameClass(klass, "Variant");
+            return registered;
+        }();
+        return *slot;
+    }
 }
 
 VALUE Qross::wrapObject(QObject* object)
@@ -721,4 +783,14 @@ bool Qross::isWrapper(VALUE value)
 QObject* Qross::unwrapObject(VALUE value)
 {
     return isWrapper(value) ? objectOf(value) : nullptr;
+}
+
+VALUE Qross::wrapValue(const QVariant& value)
+{
+    return rb_data_typed_object_wrap(valueClass(), new QVariant(value), &valueType);
+}
+
+const QVariant* Qross::unwrapValue(VALUE value)
+{
+    return RB_TYPE_P(value, T_DATA) && rb_typeddata_is_kind_of(value, &valueType) ? static_cast<const QVariant*>(RTYPEDDATA_DATA(value)) : nullptr;
 }

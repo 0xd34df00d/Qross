@@ -16,12 +16,20 @@
 #include <QtQml/QJSEngine>
 #include <QtTest/QTest>
 
+/// A type the engine has no counterpart for.
+struct Token
+{
+    int number;
+};
+Q_DECLARE_METATYPE(Token)
+
 class Host : public QObject
 {
     Q_OBJECT
 
     Qross::Object::Ptr m_kept;
     QStringList m_failures;
+    QVariant m_seen;
     QStringListModel m_model { QStringList({ QStringLiteral("alpha"), QStringLiteral("beta") }), this };
 public:
     enum Mode
@@ -36,6 +44,7 @@ public:
     int listeners() const { return receivers(SIGNAL(fired(int))) + receivers(SIGNAL(named(QString))); }
     int printers() const { return receivers(SIGNAL(print(QString))); }
     QStringList failures() const { return m_failures; }
+    QVariant seen() const { return m_seen; }
 Q_SIGNALS:
     void fired(int n);
     void named(const QString& name);
@@ -44,6 +53,9 @@ Q_SIGNALS:
 public Q_SLOTS:
     QObject* self() { return this; }
     QAbstractItemModel* model() { return &m_model; }
+    Token token() { return { 7 }; }
+    int spend(Token token) { return token.number; }
+    void see(const QVariant& value) { m_seen = value; }
     void keep(Qross::Object::Ptr object) { m_kept = object; }
     bool isNull(Qross::Object::Ptr object) { return object.isNull(); }
     Qross::Object::Ptr same(Qross::Object::Ptr object) { return object; }
@@ -114,6 +126,20 @@ private Q_SLOTS:
         QVERIFY(!script->error());
         QCOMPARE(script->evaluate("index.row")->toInt(), 1);
         QCOMPARE(script->evaluate("index.data()")->toString(), QStringLiteral("beta"));
+    }
+
+    void carriesValuesWithoutACounterpart()
+    {
+        Host local;
+        const auto script = run("var token = Local.token(); var spent = Local.spend(token); Local.see([token]);", &local);
+        QVERIFY(!script->error());
+        QCOMPARE(script->evaluate("spent")->toInt(), 7);
+        const QVariant seen = local.seen().toList().value(0);
+        QCOMPARE(seen.metaType(), QMetaType::fromType<Token>());
+        QCOMPARE(seen.value<Token>().number, 7);
+        const auto token = script->evaluate("token");
+        QVERIFY(token);
+        QCOMPARE(token->value<Token>().number, 7);
     }
 
     void acceptsTheOldName()

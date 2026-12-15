@@ -9,6 +9,7 @@
 #pragma once
 
 #include <QtCore/QObject>
+#include <QtCore/QVariant>
 #include "rubyapi.h"
 
 namespace Qross
@@ -34,4 +35,19 @@ namespace Qross
 
     /// \return the wrapped object, or null if \p value is no wrapper or its object is gone.
     QObject* unwrapObject(VALUE value);
+
+    /**
+     * \return a handle of \p value, a \c Qross::Variant.
+     *
+     * A value of a type that has no Ruby counterpart travels in one. A
+     * script cannot look into it, but it can keep it, ask it for its
+     * \c typeName, compare it with another and pass it on, and C++ then
+     * gets the value back. Two handles are \c == when they hold equal
+     * values of a type that can be compared; a handle equals itself in any
+     * case.
+     */
+    VALUE wrapValue(const QVariant& value);
+
+    /// \return the value \p value holds, or null if it is no handle.
+    const QVariant* unwrapValue(VALUE value);
 }

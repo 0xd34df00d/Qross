@@ -387,7 +387,7 @@ Result Qross::toRuby(const QVariant& value)
     if (QVariant map = value; map.convert(QMetaType::fromType<QVariantMap>()))
         return fromMap(map.toMap());
 
-    return fail(rb_eTypeError, QStringLiteral("cannot convert a value of type %1 to Ruby").arg(QString::fromLatin1(type.name())));
+    return wrapValue(value);
 }
 
 std::expected<QVariant, VALUE> Qross::toVariant(VALUE value)
@@ -435,6 +435,8 @@ std::expected<QVariant, VALUE> Qross::toVariant(VALUE value)
 
     if (isWrapper(value))
         return QVariant::fromValue(unwrapObject(value));
+    if (const QVariant* const held = unwrapValue(value))
+        return *held;
     if (RTEST(rb_obj_is_kind_of(value, rb_cTime)))
         return fromTime(value);
     const Result dateClass = classNamed("Date");

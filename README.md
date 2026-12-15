@@ -165,6 +165,7 @@ the script.
 | QDateTime, QDate, QTime   | Date                              | datetime, date, time   | Time, Date, ISO string    |
 | QObject*                  | wrapper                           | wrapper                | wrapper                   |
 | Qross::Object::Ptr        | value whose value() is the object | the script object      | the script object         |
+| any other value type      | opaque value                      | qross.Variant          | Qross::Variant            |
 
 A `str` with a lone surrogate, as `os.fsdecode()` leaves for a byte that
 is not UTF-8, keeps it in the `QString` and gets it back.
@@ -179,10 +180,11 @@ Python and Ruby refuse a number that the integer parameter or property
 it is passed for cannot hold, with `OverflowError` and `RangeError`,
 rather than let it wrap around.
 
-A value of a type the table does not list, such as a QFont or a
-QModelIndex, reaches a Python script in a `qross.Variant`: a handle the
-script cannot look into, but can keep, compare with another, ask for its
-`typeName()` and pass back, where C++ finds the value again.
+A value of any other type, such as a QFont or a type of the
+application, reaches a script as an opaque value. The script cannot look
+into it, but can keep it and pass it back, where C++ finds the value
+again. In Python and Ruby it is a `qross.Variant` or `Qross::Variant`,
+which also answers `typeName()` and compares with `==`.
 
 Objects stay owned by the application; a wrapper of an object that has
 been deleted raises an error when used. In Python and Ruby a wrapper also

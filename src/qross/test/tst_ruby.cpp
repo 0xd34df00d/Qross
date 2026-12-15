@@ -145,6 +145,8 @@ public Q_SLOTS:
     QVariant perform() { return m_task ? m_task() : QVariant(); }
     Token token() { return { 7 }; }
     QAbstractItemModel* model() { return &m_model; }
+    QModelIndex index(int row) { return m_model.index(row, 0); }
+    int row(const QModelIndex& index) { return index.row(); }
     void keep(Qross::Object::Ptr object) { m_kept = object; }
     void drop(QObject* object) { delete object; }
     bool isNull(Qross::Object::Ptr object) { return object.isNull(); }
@@ -954,9 +956,66 @@ checks = [
         const auto script = run("pile = Global.pile(2)");
         QVERIFY2(!script->error(), describe(*script).constData());
         QCOMPARE(script->evaluate("pile")->toStringList(), QStringList(2, QStringLiteral("coin")));
-        const auto failed = script->evaluate("Global.pile(-1)");
-        QVERIFY(!failed);
-        QCOMPARE(failed.error().message, QStringLiteral("TypeError: cannot convert a value of type Pile to Ruby"));
+        // One that does not convert stays what it is.
+        const auto kept = script->evaluate("Global.pile(-1)");
+        QVERIFY2(kept, describe(*script).constData());
+        QCOMPARE(kept->metaType(), QMetaType::fromType<Pile>());
+        QCOMPARE(kept->value<Pile>().height, -1);
+    }
+
+    void carriesValuesWithoutACounterpart()
+    {
+        Host local;
+        const auto script = run(R"rb(
+token = Local.token
+@second = Local.index(1)
+@checks = [
+  token.class.name == 'Qross::Variant',
+  token.typeName == 'Token',
+  @second.inspect == '#<Qross::Variant of QModelIndex>',
+  Local.spend(token) == 7,
+  Local.row(@second) == 1,
+  Local.echo(token).typeName == 'Token',
+  Local.model.data(@second) == 'beta',
+  @second == Local.index(1),
+  @second != Local.index(0),
+  !(@second != Local.index(1)),
+  token == token,
+  token != Local.token,
+  token != 7,
+  @second != token,
+]
+Local.value = token
+Local.see([@second, { 'token' => token }])
+
+@refused = []
+[-> { Local.worth(token) }, -> { token.class.new }].each do |attempt|
+  begin
+    attempt.call
+  rescue TypeError => error
+    @refused << error.message
+  end
+end
+)rb",
+            &local);
+        QVERIFY2(!script->error(), describe(*script).constData());
+        QCOMPARE(script->evaluate("@checks")->toList(), QVariantList(14, true));
+        const QStringList refused = script->evaluate("@refused")->toStringList();
+        QCOMPARE(refused.size(), 2);
+        QCOMPARE(refused.first(), QStringLiteral("cannot pass a Token as Coin"));
+
+        const QVariant value = local.property("value");
+        QCOMPARE(value.metaType(), QMetaType::fromType<Token>());
+        QCOMPARE(value.value<Token>().number, 7);
+
+        const QVariantList seen = local.seen().value(0).toList();
+        QCOMPARE(seen.value(0).metaType(), QMetaType::fromType<QModelIndex>());
+        QCOMPARE(seen.value(0).toModelIndex().row(), 1);
+        QCOMPARE(seen.value(1).toMap().value(QStringLiteral("token")).value<Token>().number, 7);
+
+        const auto second = script->evaluate("@second");
+        QVERIFY2(second, describe(*script).constData());
+        QCOMPARE(second->toModelIndex().row(), 1);
     }
 
     void keepsTheDayOfDatesBeforeTheReform()
