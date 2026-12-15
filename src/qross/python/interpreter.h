@@ -35,9 +35,10 @@ namespace Qross
      * Once a script has loaded PySide6 or PyQt6, Python is not shut down
      * but left running: what the script did with the binding stays in the
      * application and calls into Python later, a signal it connected as
-     * much as a widget that is destroyed. The exit hooks of the scripts run
-     * and their output is flushed all the same, and Python serves no
-     * \a Manager after that one.
+     * much as a widget that is destroyed. The scripts get what shutting
+     * down does for them all the same: their threads are waited for, their
+     * exit hooks run, what they left unreachable is collected and their
+     * output is written out. Python serves no \a Manager after that one.
      *
      * The process has one Python, which serves one \a Manager at a time:
      * while it does, the interpreter of another Manager reports an error

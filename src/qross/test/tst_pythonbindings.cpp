@@ -365,6 +365,9 @@ if available:
         m_manager->addObject(&window, QStringLiteral("Window"));
         auto script = run(R"py(
 import atexit
+import gc
+import threading
+import time
 import qross
 from $B import QtWidgets
 
@@ -372,19 +375,40 @@ window = qross.cast(Window, QtWidgets.QWidget)
 window.windowTitleChanged.connect(lambda title, see=Local.see: see('heard ' + title))
 label = QtWidgets.QLabel('made in Python', window)
 atexit.register(lambda see=Local.see: see('exit hook'))
+
+def work(see=Local.see):
+    time.sleep(0.2)
+    see('thread done')
+
+threading.Thread(target=work).start()
+
+class Tail:
+    def __init__(self, see):
+        self.see = see
+        self.me = self
+
+    def __del__(self):
+        self.see('finalizer')
+
+# Left unreachable in a cycle for the collector to find, which this script keeps from running by itself.
+gc.disable()
+Tail(Local.see)
 )py");
         QVERIFY2(!script->error(), describe(*script).constData());
         script.reset();
         const qsizetype seen = m_host.seen().size();
 
         m_manager.reset();
-        // The exit hooks run with the Manager, as they do without a binding.
-        QCOMPARE(m_host.seen().mid(seen), QVariantList({ QStringLiteral("exit hook") }));
+        // What shutting Python down does for the scripts has happened, as it does without a binding: their
+        // threads were waited for before their exit hooks ran, and what they left in a cycle was collected.
+        const QVariantList done { QStringLiteral("thread done"), QStringLiteral("exit hook"), QStringLiteral("finalizer") };
+        QCOMPARE(m_host.seen().mid(seen), done);
 
-        // What the script connected through the binding is still served, and the widget it made
-        // goes with the window at the end of this function. Either would crash without Python.
+        // What the script connected through the binding is still served, although the collector has run and
+        // nothing of the script refers to it any more, and the widget it made goes with the window at the end of
+        // this function. Either would crash without Python.
         window.setWindowTitle(QStringLiteral("after the Manager"));
-        QCOMPARE(m_host.seen().mid(seen + 1), QVariantList({ QStringLiteral("heard after the Manager") }));
+        QCOMPARE(m_host.seen().mid(seen + 3), QVariantList({ QStringLiteral("heard after the Manager") }));
         QCOMPARE(window.findChildren<QLabel*>().size(), 1);
     }
 };

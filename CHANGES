@@ -105,7 +105,7 @@ Unreleased
   objects of its classes, and qross.cast() gives a wrapped QObject as
   an instance of one. With a binding loaded Python is left running when
   the Manager goes, for what the scripts connected and made through it;
-  the exit hooks run all the same.
+  their threads are waited for and their exit hooks run all the same.
 * Ruby: rewritten on the C API for Ruby 3.2 or later. Ruby starts the way
   the ruby binary does, with RubyGems and the load path available.
   Scripts run with the script as self in a binding that keeps local

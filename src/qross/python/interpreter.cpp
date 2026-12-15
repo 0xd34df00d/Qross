@@ -29,19 +29,44 @@ namespace
         return object && PyUnicode_Check(object) ? toString(object) : QString();
     }
 
-    /// What finalizing does for the scripts: their exit hooks run and what they printed is written out.
-    void runExitHooks()
+    /// Calls \p function of \p module if a script has loaded that module; what it raises goes where Python reports such.
+    void callIfLoaded(const char* module, const char* function)
     {
-        const Ref atexit(PyImport_ImportModule("atexit"));
-        const Ref ran(atexit ? PyObject_CallMethod(atexit.get(), "_run_exitfuncs", nullptr) : nullptr);
-        if (!ran)
+        PyObject* const loaded = PyDict_GetItemString(PyImport_GetModuleDict(), module);
+        const Ref done(loaded ? PyObject_CallMethod(loaded, function, nullptr) : nullptr);
+        if (loaded && !done)
+            PyErr_WriteUnraisable(loaded);
+    }
+
+    /**
+     * What finalizing does for the scripts, in its order: their threads are
+     * waited for, their exit hooks run, what they left unreachable is
+     * collected, which runs its finalizers, and what they printed is written
+     * out. The first two are the functions Python itself calls by these
+     * names when it finalizes.
+     */
+    void windDown()
+    {
+        callIfLoaded("threading", "_shutdown");
+        callIfLoaded("atexit", "_run_exitfuncs");
+        // Through the module rather than PyGC_Collect(), which does nothing for a script that switched the collector off.
+        const Ref collector(PyImport_ImportModule("gc"));
+        const Ref collected(collector ? PyObject_CallMethod(collector.get(), "collect", nullptr) : nullptr);
+        if (!collected)
             PyErr_Clear();
         for (const char* const stream : { "stdout", "stderr" })
         {
             PyObject* const file = PySys_GetObject(stream);
-            const Ref flushed(file && file != Py_None ? PyObject_CallMethod(file, "flush", nullptr) : nullptr);
-            if (!flushed)
-                PyErr_Clear();
+            if (!file || file == Py_None)
+                continue;
+            const Ref flushed(PyObject_CallMethod(file, "flush", nullptr));
+            // What is printed from here on, by a handler a binding still calls, would wait in a buffer that nothing
+            // writes out when the process ends.
+            const Ref reconfigure(PyObject_GetAttrString(file, "reconfigure"));
+            const Ref arguments(PyTuple_New(0));
+            const Ref options(Py_BuildValue("{s:O}", "line_buffering", Py_True));
+            const Ref unbuffered(reconfigure && arguments && options ? PyObject_Call(reconfigure.get(), arguments.get(), options.get()) : nullptr);
+            PyErr_Clear();
         }
     }
 }
@@ -105,8 +130,8 @@ PythonInterpreter::~PythonInterpreter()
         {
             // What a script did with PySide6 or PyQt6 stays behind in the application: the connections it made to
             // signals, the widgets it gave a parent. All of that calls into Python whenever it is used or destroyed,
-            // so Python stays for as long as the process does, and only what the Manager promises happens here.
-            runExitHooks();
+            // so Python stays for as long as the process does, and the scripts get what finalizing would do for them.
+            windDown();
             PyEval_SaveThread();
         }
         else

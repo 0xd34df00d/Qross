@@ -232,9 +232,10 @@ lost to Python's collector.
 What a script does with a binding stays in the application: a signal it
 connected, a widget it gave a parent. All of that calls into Python when
 it is used or destroyed, so once a script has loaded a binding, Python is
-left running when the `Manager` goes. The exit hooks of the scripts run
-and their output is flushed then as always, and Python serves no further
-`Manager`.
+left running when the `Manager` goes. The scripts still get what shutting
+Python down does for them: their threads are waited for, their exit hooks
+run, what they left unreachable is collected and their output is written
+out. Python serves no further `Manager`.
 
 Objects stay owned by the application; a wrapper of an object that has
 been deleted raises an error when used. In Python and Ruby a wrapper also
