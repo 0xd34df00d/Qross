@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<ui version="4.0">
+ <class>Result</class>
+ <widget class="QFrame" name="Result">
+  <property name="frameShape">
+   <enum>QFrame::StyledPanel</enum>
+  </property>
+  <layout class="QVBoxLayout">
+   <item>
+    <widget class="QLabel" name="greeting">
+     <property name="text">
+      <string>Nobody greeted yet</string>
+     </property>
+    </widget>
+   </item>
+  </layout>
+ </widget>
+</ui>

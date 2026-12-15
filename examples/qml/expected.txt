@@ -1,0 +1,4 @@
+count 1, doubled 2
+count 2, doubled 4
+reached 3
+count 3, doubled 6

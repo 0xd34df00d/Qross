@@ -1,0 +1,4 @@
+C++ gets a QLabel saying "added by the script"
+C++ reads 14 points from the font of the label
+The script gets a QFont of 11 points
+The window has 1 label

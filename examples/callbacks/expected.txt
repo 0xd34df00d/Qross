@@ -1,0 +1,4 @@
+apples: 3
+pears: 5
+The script defines: report
+report() answers: 8 items in all

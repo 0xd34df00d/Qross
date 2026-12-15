@@ -55,6 +55,10 @@ first needs its interpreter, and if it does not load, that script fails
 with the reason. The tests of a build tree point the variable at its
 `plugins/` directory.
 
+The `examples` directory has small hosts with the scripts they run, from
+one published object to a host for plugins in any of the languages. The
+tests run them, so they are code that works.
+
 ## From the application
 
 ```cpp

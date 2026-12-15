@@ -1,0 +1,10 @@
+broken.py: failed in line 2: RuntimeError: this plugin is not ready
+count.py (python) is "Count"
+idle.js (javascript) is "Idle"
+notes.txt: no interpreter for this file
+reverse.rb (ruby) is "Reverse"
+shout.js (javascript) is "Shout"
+Count: 11 characters
+Idle offers no transform()
+Reverse: ssorQ olleH
+Shout: HELLO QROSS!

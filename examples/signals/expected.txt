@@ -1,0 +1,5 @@
+changed to 25
+changed to 35
+too hot at 35, resetting
+C++ resets the thermostat
+The temperature is 20

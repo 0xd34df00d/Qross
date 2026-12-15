@@ -1,0 +1,4 @@
+0: apple
+1: banana
+2: cherry
+C++ sees row 0 become APPLE

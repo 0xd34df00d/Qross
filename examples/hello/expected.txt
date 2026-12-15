@@ -1,0 +1,2 @@
+The script finds the lamp on at 20
+C++ finds the lamp on at 100
