@@ -17,7 +17,9 @@ namespace Qross
      * \return a new reference to the Python counterpart of \p value, or null
      * with the exception raised. Pointers to QObjects become wrappers, after
      * the type handlers of the \a Manager had their say, and a value of a
-     * type without a counterpart comes in a handle, see wrapValue().
+     * type without a counterpart comes in a handle, see wrapValue(). A
+     * pointer to anything else is a TypeError unless a handler takes it: in
+     * a handle it could dangle without anything to tell.
      */
     PyObject* toPython(const QVariant& value);
 

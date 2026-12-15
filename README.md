@@ -194,6 +194,12 @@ which also answers `typeName()` and compares with `==`. A Python script
 that imports `qross` finds the types of what it is handed there:
 `qross.QObject`, `qross.Method` and `qross.Variant`.
 
+A pointer to something that is no QObject is not such a value: nothing
+could tell a script when it dangles. Python and Ruby refuse one with
+`TypeError` unless a type handler of the `Manager` makes something of
+it. The JavaScript engine holds it like a value, so there the
+application has to keep alive what it points to.
+
 Python scripts can use PySide6 or PyQt6 next to Qross, provided the
 binding runs on the Qt of the application, as the packages of a
 distribution do. Qross links neither and looks for one only once a script

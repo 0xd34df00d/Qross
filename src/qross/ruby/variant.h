@@ -17,7 +17,9 @@ namespace Qross
      * \return the Ruby counterpart of \p value, or the exception that
      * making it raised. Pointers to QObjects become wrappers, after the type
      * handlers of the \a Manager had their say, and a value of a type
-     * without a counterpart comes in a handle, see wrapValue().
+     * without a counterpart comes in a handle, see wrapValue(). A pointer to
+     * anything else is a TypeError unless a handler takes it: in a handle it
+     * could dangle without anything to tell.
      *
      * Strings come back in UTF-8 and byte arrays as binary strings. Sizes,
      * points and rectangles are arrays of numbers, dates are Date objects

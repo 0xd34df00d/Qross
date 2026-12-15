@@ -30,6 +30,7 @@ class Host : public QObject
     Qross::Object::Ptr m_kept;
     QStringList m_failures;
     QVariant m_seen;
+    Token m_loose { 9 };
     QStringListModel m_model { QStringList({ QStringLiteral("alpha"), QStringLiteral("beta") }), this };
 public:
     enum Mode
@@ -55,6 +56,8 @@ public Q_SLOTS:
     QAbstractItemModel* model() { return &m_model; }
     Token token() { return { 7 }; }
     int spend(Token token) { return token.number; }
+    Token* loose() { return &m_loose; }
+    int peek(Token* token) { return token ? token->number : -1; }
     void see(const QVariant& value) { m_seen = value; }
     void keep(Qross::Object::Ptr object) { m_kept = object; }
     bool isNull(Qross::Object::Ptr object) { return object.isNull(); }
@@ -140,6 +143,10 @@ private Q_SLOTS:
         const auto token = script->evaluate("token");
         QVERIFY(token);
         QCOMPARE(token->value<Token>().number, 7);
+
+        // The engine holds a pointer the same way, which Python and Ruby refuse to: what it points to is for
+        // the application to keep alive.
+        QCOMPARE(script->evaluate("Local.peek(Local.loose())")->toInt(), 9);
     }
 
     void refusesWidgetsWithoutTheApplicationForThem()

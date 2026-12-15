@@ -269,6 +269,13 @@ PyObject* Qross::toPython(const QVariant& value)
     if (QVariant map = value; map.convert(QMetaType::fromType<QVariantMap>()))
         return fromMap(map.toMap());
 
+    // A handle would carry the address and nothing that says when it dangles. What a pointer points to is for a type
+    // handler to make something of.
+    if (type.flags() & QMetaType::IsPointer)
+    {
+        PyErr_Format(PyExc_TypeError, "cannot convert a value of type %s to Python: pointers take a type handler", type.name());
+        return nullptr;
+    }
     if (PyObject* const bound = toBinding(value))
         return bound;
     return wrapValue(value);

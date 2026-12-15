@@ -92,7 +92,8 @@ Unreleased
   come back as the same object; lists of QObject subclasses convert
   through the metatype system; children() lists the child objects. A
   value of a type without a Python counterpart travels in an opaque
-  qross.Variant and comes back unchanged. qross is a module scripts
+  qross.Variant and comes back unchanged; a pointer to a class that is
+  no QObject still takes a type handler. qross is a module scripts
   can import, which names the types QObject, Method and Variant. The
   interpreter starts on first use, releases the GIL between calls so
   that signals reach callables from any thread, and finalizes with the
@@ -113,7 +114,8 @@ Unreleased
   connect() and disconnect() take a signal name or signature and a block
   or callable; children lists the child objects. A value of a type
   without a Ruby counterpart travels in an opaque Qross::Variant and
-  comes back unchanged. Ruby runs only on the thread that started it.
+  comes back unchanged; a pointer to a class that is no QObject still
+  takes a type handler. Ruby runs only on the thread that started it.
   The signal handlers it installs for SIGINT, SIGTERM and their like
   go back to the application at once; those for SIGSEGV, SIGBUS and
   SIGILL stay with Ruby unless the Settings of the Manager switch

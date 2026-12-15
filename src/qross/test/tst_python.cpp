@@ -117,6 +117,7 @@ class Host : public QObject
     int m_opaqueCalls = 0;
     QStringList m_names { QStringLiteral("alpha"), QStringLiteral("beta") };
     QStringListModel m_model { QStringList({ QStringLiteral("alpha"), QStringLiteral("beta") }), this };
+    Token m_loose { 9 };
 public:
     enum Mode
     {
@@ -168,6 +169,7 @@ public Q_SLOTS:
     Pile pile(int height) { return { height }; }
     int worth(Coin coin) { return coin.value; }
     int spend(Token token) { return token.number; }
+    Token* loose() { return &m_loose; }
     QObject* ticket(int number) { return new Ticket({ number }, this); }
     void opaque(Opaque*) { ++m_opaqueCalls; }
     int either(Opaque*) { return ++m_opaqueCalls; }
@@ -884,7 +886,7 @@ Local.value = token
 Local.see([second, {'token': token}])
 
 refused = []
-for attempt in (lambda: Local.worth(token), lambda: hash(token), lambda: type(token)()):
+for attempt in (lambda: Local.worth(token), lambda: Local.loose(), lambda: hash(token), lambda: type(token)()):
     try:
         attempt()
     except TypeError as error:
@@ -894,8 +896,10 @@ for attempt in (lambda: Local.worth(token), lambda: hash(token), lambda: type(to
         QVERIFY2(!script->error(), describe(*script).constData());
         QCOMPARE(script->evaluate("checks")->toList(), QVariantList(14, true));
         const QStringList refused = script->evaluate("refused")->toStringList();
-        QCOMPARE(refused.size(), 3);
+        QCOMPARE(refused.size(), 4);
         QCOMPARE(refused.first(), QStringLiteral("cannot pass a Token as Coin"));
+        // A pointer is no value: a handle of it could dangle.
+        QCOMPARE(refused.at(1), QStringLiteral("cannot convert a value of type Token* to Python: pointers take a type handler"));
 
         const QVariant value = local.property("value");
         QCOMPARE(value.metaType(), QMetaType::fromType<Token>());

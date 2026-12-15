@@ -387,6 +387,10 @@ Result Qross::toRuby(const QVariant& value)
     if (QVariant map = value; map.convert(QMetaType::fromType<QVariantMap>()))
         return fromMap(map.toMap());
 
+    // A handle would carry the address and nothing that says when it dangles. What a pointer points to is for a type
+    // handler to make something of.
+    if (type.flags() & QMetaType::IsPointer)
+        return fail(rb_eTypeError, QStringLiteral("cannot convert a value of type %1 to Ruby: pointers take a type handler").arg(QString::fromLatin1(type.name())));
     return wrapValue(value);
 }
 
