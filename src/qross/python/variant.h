@@ -15,17 +15,18 @@ namespace Qross
 {
     /**
      * \return a new reference to the Python counterpart of \p value, or null
-     * with a TypeError raised when there is none. Pointers to QObjects become
-     * wrappers, after the type handlers of the \a Manager had their say.
+     * with the exception raised. Pointers to QObjects become wrappers, after
+     * the type handlers of the \a Manager had their say, and a value of a
+     * type without a counterpart comes in a handle, see wrapValue().
      */
     PyObject* toPython(const QVariant& value);
 
     /**
      * \return the C++ counterpart of \p object, or nothing with the exception
      * raised when a value on the way has none, such as an integer beyond
-     * double or a key whose str() fails. Objects without a counterpart of
-     * their own, such as class instances, travel as an \a Object::Ptr and
-     * come back unchanged.
+     * double or a key whose str() fails. A handle gives the value it holds.
+     * Objects without a counterpart of their own, such as class instances,
+     * travel as an \a Object::Ptr and come back unchanged.
      */
     std::optional<QVariant> toVariant(PyObject* object);
 

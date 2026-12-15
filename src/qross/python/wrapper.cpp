@@ -20,6 +20,7 @@
 #include "../core/wrapperinterface.h"
 #include "context.h"
 #include "function.h"
+#include "handle.h"
 #include "object.h"
 #include "ref.h"
 #include "variant.h"
@@ -212,6 +213,14 @@ namespace
             void* const pointer = interface->wrappedObject();
             argument.value = (type.flags() & QMetaType::IsPointer) ? QVariant(type, &pointer) : QVariant(type, pointer);
             return true;
+        }
+        if (const QVariant* const held = unwrapValue(object))
+        {
+            argument.value = *held;
+            if (held->metaType() == type || argument.value.convert(type))
+                return true;
+            PyErr_Format(PyExc_TypeError, "cannot pass a %s as %s", held->typeName(), type.name());
+            return false;
         }
         if (convertGeometry(object, type, argument))
             return true;

@@ -18,6 +18,7 @@
 #include <QtGui/QColor>
 #include "../core/manager.h"
 #include "../core/object.h"
+#include "handle.h"
 #include "interpreter.h"
 #include "object.h"
 #include "ref.h"
@@ -267,8 +268,7 @@ PyObject* Qross::toPython(const QVariant& value)
     if (QVariant map = value; map.convert(QMetaType::fromType<QVariantMap>()))
         return fromMap(map.toMap());
 
-    PyErr_Format(PyExc_TypeError, "cannot convert a value of type %s to Python", type.name());
-    return nullptr;
+    return wrapValue(value);
 }
 
 std::optional<QVariant> Qross::toVariant(PyObject* object)
@@ -327,6 +327,8 @@ std::optional<QVariant> Qross::toVariant(PyObject* object)
     }
     if (isWrapper(object))
         return QVariant::fromValue(unwrapObject(object));
+    if (const QVariant* const held = unwrapValue(object))
+        return *held;
 
     importDateTime();
     if (PyDateTime_Check(object))

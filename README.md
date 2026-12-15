@@ -179,6 +179,11 @@ Python and Ruby refuse a number that the integer parameter or property
 it is passed for cannot hold, with `OverflowError` and `RangeError`,
 rather than let it wrap around.
 
+A value of a type the table does not list, such as a QFont or a
+QModelIndex, reaches a Python script in a `qross.Variant`: a handle the
+script cannot look into, but can keep, compare with another, ask for its
+`typeName()` and pass back, where C++ finds the value again.
+
 Objects stay owned by the application; a wrapper of an object that has
 been deleted raises an error when used. In Python and Ruby a wrapper also
 answers `className()`, `property(name)`, `setProperty(name, value)` and
