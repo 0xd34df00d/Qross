@@ -43,8 +43,9 @@ namespace Qross
      * wrapper, or the value of a handle, as an instance of \p type, a class
      * of a binding. An object stays the one it is in C++, and comes as the
      * class of the binding nearest to its own; a value is copied.
-     * What an object is cast to raises RuntimeError once C++ has deleted
-     * the object, in PySide6 because the deletion is passed on to it.
+     * What an object is cast to is kept for as long as the object lives,
+     * and raises RuntimeError once C++ has deleted it, in PySide6 because
+     * the deletion is passed on to it.
      */
     PyObject* castToBinding(PyObject* module, PyObject* args);
 

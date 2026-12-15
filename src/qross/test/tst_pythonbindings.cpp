@@ -307,6 +307,32 @@ except RuntimeError:
         QCOMPARE(script->evaluate("noticedAgain")->toBool(), true);
     }
 
+    void keepsWhatACastMade()
+    {
+        if (!m_available)
+            QSKIP("No binding");
+        QWidget panel;
+        m_manager->addObject(&panel, QStringLiteral("Panel"));
+        // The handler is all that refers to what the cast made, and the collector runs.
+        const auto script = run(R"py(
+import gc
+import qross
+from $B import QtWidgets
+
+def connect():
+    panel = qross.cast(Panel, QtWidgets.QWidget)
+    panel.windowTitleChanged.connect(lambda title, see=Local.see, panel=panel: see('title ' + title))
+
+connect()
+gc.collect()
+)py");
+        QVERIFY2(!script->error(), describe(*script).constData());
+        const qsizetype seen = m_host.seen().size();
+        panel.setWindowTitle(QStringLiteral("set"));
+        QCOMPARE(m_host.seen().mid(seen), QVariantList({ QStringLiteral("title set") }));
+        m_manager->removeObject(QStringLiteral("Panel"));
+    }
+
     void prefersPySide6WhenBothAreLoaded()
     {
         if (!m_available || !both())

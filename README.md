@@ -225,7 +225,9 @@ label = QtWidgets.QLabel("hello", window)
 or of the class of the binding nearest to the object's own, and the
 value of a `qross.Variant` as a copy. With both bindings loaded, values
 arrive as objects of PySide6. What a cast made raises `RuntimeError`
-once C++ has deleted the object, as the wrappers of Qross do.
+once C++ has deleted the object, as the wrappers of Qross do, and until
+then Qross holds on to it, so that a handler connected through it is not
+lost to Python's collector.
 
 What a script does with a binding stays in the application: a signal it
 connected, a widget it gave a parent. All of that calls into Python when

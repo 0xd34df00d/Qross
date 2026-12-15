@@ -44,8 +44,8 @@ namespace
         /// The names no class was found for while \a modules modules were loaded.
         QSet<QByteArray> missing = {};
         Py_ssize_t modules = 0;
-        /// A weak reference to what cast() made of each object that is watched for its deletion.
-        QHash<QObject*, PyObject*> watched = {};
+        /// What cast() made of each object, with a reference of its own for as long as the object lives.
+        QHash<QObject*, PyObject*> casts = {};
     };
 
     Binding bindings[] = {
@@ -258,26 +258,26 @@ namespace
     }
 
     /**
-     * Has \p binding told when C++ deletes \p object, which \p view stands
-     * for. PyQt6 finds that out by itself. PySide6 does not: a script that
-     * went on using \p view would read freed memory.
+     * Keeps \p view, what a cast made of \p object, until C++ deletes the
+     * object, for two things the bindings leave open:
+     *
+     * - A handler that a script connects through \p view often is all that
+     *   still refers to \p view. PyQt6 lets the collector take the two then,
+     *   and once that left the handler connected and emptied, so that the
+     *   next signal ended the process. Referred to from here, they stay.
+     * - PySide6 does not find out that C++ deleted the object, and a script
+     *   that went on using \p view would read freed memory. It is told.
      */
-    void watch(Binding& binding, QObject* object, PyObject* view)
+    void keep(Binding& binding, QObject* object, PyObject* view)
     {
-        if (!binding.invalidate)
-            return;
-        PyObject* const weak = PyWeakref_NewRef(view, nullptr);
-        if (!weak)
+        if (const auto known = binding.casts.find(object); known != binding.casts.end())
         {
-            PyErr_Clear();
+            Py_INCREF(view);
+            Py_DECREF(std::exchange(*known, view));
             return;
         }
-        if (const auto known = binding.watched.find(object); known != binding.watched.end())
-        {
-            Py_DECREF(std::exchange(*known, weak));
-            return;
-        }
-        binding.watched.insert(object, weak);
+        Py_INCREF(view);
+        binding.casts.insert(object, view);
         QObject::connect(object, &QObject::destroyed, [&binding](QObject* gone) {
             // Python outlives the Manager once a binding is loaded, and this has its work until Python itself is gone.
             if (!Py_IsInitialized())
@@ -285,10 +285,9 @@ namespace
             const Gil gil;
             // Whoever deletes the object may be in the middle of raising something.
             const Ref raised(PyErr_GetRaisedException());
-            const Ref weak(binding.watched.take(gone));
-            const Ref view(weak ? PyObject_CallNoArgs(weak.get()) : nullptr);
+            const Ref view(binding.casts.take(gone));
             PyObject* const helper = loaded(binding.helper);
-            if (helper && view && view.get() != Py_None)
+            if (binding.invalidate && helper && view)
                 const Ref done(PyObject_CallMethod(helper, binding.invalidate, "O", view.get()));
             PyErr_Clear();
             if (raised)
@@ -419,7 +418,7 @@ PyObject* Qross::castToBinding(PyObject*, PyObject* args)
         PyErr_Clear();
         PyObject* const view = PyObject_CallMethod(helper, binding->wrap, "NO", PyLong_FromVoidPtr(wrapped), nearest);
         if (view)
-            watch(*binding, wrapped, view);
+            keep(*binding, wrapped, view);
         return view;
     }
     if (const QVariant* const held = unwrapValue(object))
@@ -449,10 +448,10 @@ void Qross::forgetBindings()
     {
         for (PyObject* const type : std::as_const(binding.classes))
             Py_DECREF(type);
-        for (PyObject* const weak : std::as_const(binding.watched))
-            Py_DECREF(weak);
+        for (PyObject* const view : std::as_const(binding.casts))
+            Py_DECREF(view);
         binding.classes.clear();
-        binding.watched.clear();
+        binding.casts.clear();
         binding.missing.clear();
         binding.shared.reset();
     }
