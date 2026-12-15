@@ -33,6 +33,13 @@ if(QROSS_WITH_JAVASCRIPT)
     add_test(NAME javascript COMMAND tst_javascript)
     qross_set_test_environment(javascript)
 
+    if(QROSS_JAVASCRIPT_WIDGETS)
+        add_executable(tst_javascriptwidgets tst_javascriptwidgets.cpp)
+        target_link_libraries(tst_javascriptwidgets PRIVATE Qross::Core Qt6::Widgets Qt6::Test)
+        add_test(NAME javascript_widgets COMMAND tst_javascriptwidgets)
+        qross_set_test_environment(javascript_widgets)
+    endif()
+
     qross_add_script_test(javascript_unittest ${CMAKE_CURRENT_SOURCE_DIR}/unittest.js)
 endif()
 

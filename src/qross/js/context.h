@@ -40,7 +40,9 @@ namespace Qross
      * engine unless the host sets QJSEngine::CppOwnership on it.
      *
      * A new engine imports the QtQml module first unless the script has
-     * switched \c qml off in its \a JavaScriptOptions.
+     * switched \c qml off in its \a JavaScriptOptions, and has constructors
+     * for widgets if the script has switched \c widgets on, see
+     * installWidgets().
      */
     class JsContext : public Context
     {

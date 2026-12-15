@@ -16,6 +16,7 @@
 #include <QtQml/QQmlEngine>
 #include "../core/script.h"
 #include "object.h"
+#include "widgets.h"
 
 using namespace Qross;
 
@@ -57,6 +58,9 @@ QQmlEngine& JsContext::createEngine()
     if (script()->config().options.javascript.qml)
         importQtQml(*m_engine);
     JsObject::prepareEngine(*m_engine);
+    // Before the objects, so that one named like a widget class is what the script finds.
+    if (script()->config().options.javascript.widgets)
+        installWidgets(*m_engine, script()->directory());
 
     QJSValue global = m_engine->globalObject();
     publish(global, QStringLiteral("self"), script());

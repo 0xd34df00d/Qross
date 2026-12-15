@@ -29,6 +29,8 @@ Qross needs CMake 4.3, a C++26 compiler (GCC 16 is the one it is
 developed and tested with), Qt 6.8 or later with Core, Gui, Widgets
 and Test, plus Qml for the JavaScript backend, the Python 3.12 embedding
 development files for the Python backend and Ruby 3.2 for the Ruby backend.
+Where Qt UiTools is installed, JavaScript scripts can also make widgets;
+`QROSS_JAVASCRIPT_WIDGETS` decides.
 An application including the headers needs C++23: `Qross::Core` requires
 it of whatever links it when Qross is built as a subdirectory, and a
 pkg-config user sets the standard themselves.
@@ -260,6 +262,31 @@ QModelIndex and its relatives usable from scripts; `.options = {
 off. The options have a member for each language that offers a choice,
 and a script reads the one of its own language, so the same options can
 go into every `Config` whatever language the script is in.
+
+With `.javascript = { .widgets = true }` a JavaScript script can make
+widgets, provided the application is a QApplication and the script runs
+on its thread:
+
+```js
+var window = new QWidget();
+var layout = new QVBoxLayout(window);
+var name = new QLineEdit(window);
+var close = new QPushButton(window);
+close.text = "Close";
+close.clicked.connect(window.close);
+window.show();
+```
+
+There is a constructor for each widget class that QUiLoader has built
+in, and for `QVBoxLayout`, `QHBoxLayout`, `QGridLayout` and `QFormLayout`.
+A widget made for a parent that has a layout takes its place in it;
+`addWidget()`, `addLayout()` and, in a form, `addRow()` place the rest.
+`loadUi(file, parent)` loads a form made with Qt Designer, a relative
+file from the directory of the script, and `findChild(object, name)`
+finds the objects inside it. What a script makes without a parent
+belongs to the engine, like any parentless object a slot returns: it
+goes when the script no longer refers to it, and with the next run at
+the latest.
 
 ## Status
 

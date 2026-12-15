@@ -142,6 +142,15 @@ private Q_SLOTS:
         QCOMPARE(token->value<Token>().number, 7);
     }
 
+    void refusesWidgetsWithoutTheApplicationForThem()
+    {
+        // This program has no QApplication, and the backend may be built without widgets.
+        Qross::Script script(m_manager, { .source = Qross::Code { "1" }, .interpreter = QStringLiteral("javascript"), .options = { .javascript = { .widgets = true } } });
+        const auto result = script.run();
+        QVERIFY(!result);
+        QVERIFY2(result.error().message.contains(QStringLiteral("widgets")), qPrintable(result.error().message));
+    }
+
     void acceptsTheOldName()
     {
         QVERIFY(m_manager.hasInterpreter(QStringLiteral("qtscript")));

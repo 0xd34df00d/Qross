@@ -78,7 +78,11 @@ Unreleased
   default, imports QtQml so that QModelIndex and its relatives are usable.
   Script objects travel to C++ as Qross::Object::Ptr and come back as
   a value whose value() is the object. Every run starts from a fresh
-  engine. The widget constructors of the QtScript plugin are gone.
+  engine. The widget constructors of the QtScript plugin are there
+  for a script that switches its widgets option on, in a backend built
+  with Qt UiTools (QROSS_JAVASCRIPT_WIDGETS): QFormLayout, loadUi() and
+  findChild() are new, and the plugins of Qt Designer are no longer
+  loaded for them.
 * Python: rewritten on the C API for Python 3.12 or later, without PyCXX
   and PyQt. Published objects are globals of a fresh module per run,
   registered in sys.modules under a name derived from the script's,

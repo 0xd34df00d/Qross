@@ -38,6 +38,16 @@ namespace Qross
          * script has done it.
          */
         bool qml = true;
+
+        /**
+         * Whether the script can make widgets: the engine then has a
+         * constructor for every widget class QUiLoader has built in and for
+         * the common layouts, as in \c new \c QPushButton(parent), and the
+         * functions \c loadUi(file, parent) and \c findChild(object, name).
+         * The script fails unless the backend is built with widgets, the
+         * application is a QApplication and the script runs on its thread.
+         */
+        bool widgets = false;
     };
 
     /**
