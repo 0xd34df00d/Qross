@@ -191,8 +191,11 @@ void RubyInterpreter::start()
 
     const Dispositions application(applicationSignals);
     const Dispositions crashes(crashSignals);
-    // Ruby's own macro, since what ruby_init_stack() takes differs: a volatile VALUE* up to Ruby 3.3, a void* since.
-    RUBY_INIT_STACK;
+    // The address of the frame, not of a variable: under a sanitizer a variable whose address is taken can live
+    // off the stack, and Ruby, which goes by this address alone since 3.4, takes one beyond the stack of the
+    // thread for the bottom of another stack and looks for its objects there. The pointer converts to what
+    // ruby_init_stack() takes in either case, a volatile VALUE* up to Ruby 3.3 and a void* since.
+    ruby_init_stack(static_cast<VALUE*>(__builtin_frame_address(0)));
     if (ruby_setup() != 0)
     {
         state = State::Gone;
