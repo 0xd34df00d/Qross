@@ -19,7 +19,14 @@ namespace Qross
     /// The error \p thrown stands for, which may be any JavaScript value; \p trace is used when it has no stack.
     Error errorOf(const QJSValue& thrown, const QStringList& trace = {});
 
-    /// \return the failure of the call that just ended in \p engine, which threw or was interrupted, if any.
+    /**
+     * \return the failure \p engine holds, if any: the call that just
+     * ended threw or was interrupted. A call into the engine asks before
+     * it starts as well and does not run then. The engine calls a slot
+     * even when it ran out of stack converting the arguments, and that
+     * exception is still on its way when the slot calls back into the
+     * script.
+     */
     std::expected<void, Error> checkCall(QJSEngine& engine);
 
     /**

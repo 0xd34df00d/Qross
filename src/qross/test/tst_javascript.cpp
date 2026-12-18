@@ -28,6 +28,7 @@ class Host : public QObject
     Q_OBJECT
 
     Qross::Object::Ptr m_kept;
+    Qross::Script* m_script = nullptr;
     QStringList m_failures;
     QVariant m_seen;
     Token m_loose { 9 };
@@ -44,7 +45,8 @@ public:
     void forget() { m_kept.reset(); }
     int listeners() const { return receivers(SIGNAL(fired(int))) + receivers(SIGNAL(named(QString))); }
     int printers() const { return receivers(SIGNAL(print(QString))); }
-    QStringList failures() const { return m_failures; }
+    QStringList takeFailures() { return std::exchange(m_failures, {}); }
+    void setScript(Qross::Script* script) { m_script = script; }
     QVariant seen() const { return m_seen; }
 Q_SIGNALS:
     void fired(int n);
@@ -74,6 +76,28 @@ public Q_SLOTS:
         if (!result)
             m_failures << result.error().message;
         return result.value_or(QVariant());
+    }
+    /// relay() in an engine that has an exception on its way.
+    QVariant throwAndRelay(Qross::Object::Ptr object, const QString& method)
+    {
+        throwIntoScript();
+        return relay(object, method);
+    }
+    /// The same for a function of the script.
+    QVariant throwAndCall(const QString& function)
+    {
+        throwIntoScript();
+        const auto result = m_script->call(function);
+        if (!result)
+            m_failures << result.error().message;
+        return result.value_or(QVariant());
+    }
+private:
+    void throwIntoScript()
+    {
+        QObject* engine = nullptr;
+        QMetaObject::invokeMethod(m_script->context(), "engine", Q_RETURN_ARG(QObject*, engine));
+        qobject_cast<QJSEngine*>(engine)->throwError(QStringLiteral("on its way"));
     }
 };
 
@@ -588,10 +612,32 @@ private Q_SLOTS:
         const auto script = run("var ball = { bounce: function(n) { return Global.relay(ball, 'bounce', [n + 1]); } };");
         QVERIFY2(!script->error(), describe(*script).constData());
         QVERIFY(script->evaluate("ball.bounce(0)"));
-        const QStringList failures = m_global.failures();
+        const QStringList failures = m_global.takeFailures();
         QCOMPARE(failures.size(), 1);
         QVERIFY2(failures.first().startsWith(QStringLiteral("RangeError")), qPrintable(failures.first()));
         QCOMPARE(script->evaluate("1 + 1")->toInt(), 2);
+    }
+
+    void reportsAnExceptionOnItsWayToACall()
+    {
+        QTest::failOnWarning();
+        // What the engine leaves a slot with when it ran out of stack converting the arguments, which depends on
+        // the platform when a script recurses: the slot calls back into the script all the same.
+        const auto script = run(R"js(
+            var calls = 0;
+            function count() { return ++calls; }
+            var counter = { count: count };
+        )js");
+        QVERIFY2(!script->error(), describe(*script).constData());
+        m_global.setScript(script.get());
+        const auto forget = qScopeGuard([this] { m_global.setScript(nullptr); });
+
+        QVERIFY2(script->evaluate("Global.throwAndRelay(counter, 'count'); Global.throwAndCall('count'); var after = calls;"), describe(*script).constData());
+        // Each call reports the exception as its failure and does not run; the script goes on.
+        const QString thrown = QStringLiteral("Error: on its way");
+        QCOMPARE(m_global.takeFailures(), QStringList({ thrown, thrown }));
+        QCOMPARE(script->evaluate("after")->toInt(), 0);
+        QCOMPARE(script->evaluate("Global.relay(counter, 'count') + self.name().length")->toInt(), 4);
     }
 
     void startsAfreshOnRerun()

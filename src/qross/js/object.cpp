@@ -89,6 +89,9 @@ std::expected<QVariant, Error> JsObject::callMethod(const QString& name, const Q
 {
     if (!m_engine)
         return std::unexpected(Error { QStringLiteral("JsObject: the engine of this object is gone") });
+    // Before the property is read, which would hand out an exception that is on its way as its value.
+    if (const auto arrived = checkCall(*m_engine); !arrived)
+        return std::unexpected(arrived.error());
 
     const QJSValue method = m_value.property(name);
     if (!method.isCallable())

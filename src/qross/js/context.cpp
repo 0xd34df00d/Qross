@@ -196,6 +196,9 @@ std::expected<QStringList, Error> JsContext::functionNames(Script::Functions)
 std::expected<QVariant, Error> JsContext::callFunction(const QString& name, const QVariantList& args)
 {
     QQmlEngine& engine = ensureEngine();
+    // Before the property is read, which would hand out an exception that is on its way as its value.
+    if (const auto arrived = checkCall(engine); !arrived)
+        return std::unexpected(arrived.error());
 
     const QJSValue function = engine.globalObject().property(name);
     if (!function.isCallable())
