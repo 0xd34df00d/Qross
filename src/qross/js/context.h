@@ -75,6 +75,8 @@ namespace Qross
     private:
         QQmlEngine& ensureEngine();
         QQmlEngine& createEngine();
+        /// Ends the engine, if there is one, with the connections and the widgets it leaves in the application.
+        void dropEngine();
         void publish(QJSValue& global, const QString& name, QObject* object);
         void connectSignals(QQmlEngine& engine);
         void disconnectSignals();

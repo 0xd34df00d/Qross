@@ -282,6 +282,25 @@ var failures = [];
         QVERIFY(!pressed);
     }
 
+    void survivesGoingBecauseOfItsOwnWindow()
+    {
+        // The same in a window of the script, which has no parent and so belongs to the engine: that deletes what
+        // it owns as it goes, at once.
+        Qross::Script script(m_manager, config("var window = new QWidget(); var button = new QPushButton(window);"));
+        QVERIFY2(script.run(), describe(script).constData());
+        const QPointer<QWidget> window = object<QWidget>(script, "window");
+        const QPointer<QPushButton> pressed = object<QPushButton>(script, "button");
+        QVERIFY(window && pressed);
+        int runs = 0;
+        connect(pressed, &QPushButton::clicked, this, [&] { runs += bool(script.run()); });
+        pressed->click();
+        QCOMPARE(runs, 1);
+        QVERIFY(window && pressed);
+        QVERIFY(object<QWidget>(script, "window") != window);
+        QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+        QVERIFY(!window && !pressed);
+    }
+
     void givesWayToPublishedObjects()
     {
         QObject published;

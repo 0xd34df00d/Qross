@@ -38,7 +38,7 @@ JsContext::JsContext(Interpreter* interpreter, Script* script)
 
 JsContext::~JsContext()
 {
-    disconnectSignals();
+    dropEngine();
 }
 
 QObject* JsContext::engine()
@@ -51,9 +51,18 @@ QQmlEngine& JsContext::ensureEngine()
     return m_engine ? *m_engine : createEngine();
 }
 
-QQmlEngine& JsContext::createEngine()
+void JsContext::dropEngine()
 {
     disconnectSignals();
+    if (!m_engine)
+        return;
+    removeWidgets(*m_engine);
+    m_engine.reset();
+}
+
+QQmlEngine& JsContext::createEngine()
+{
+    dropEngine();
     m_engine = std::make_unique<QQmlEngine>();
     if (script()->config().options.javascript.qml)
         importQtQml(*m_engine);

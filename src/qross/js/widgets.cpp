@@ -163,8 +163,8 @@ namespace
 
         ~Factory() override
         {
-            // The engine deletes what has no parent. What a script made for a parent in the application would stay
-            // there, in the way of the next run and one more of it with every run.
+            // What a script made for a parent in the application would stay there, in the way of the next run and
+            // one more of it with every run.
             for (const QPointer<QObject>& object : std::as_const(m_made))
             {
                 auto* const widget = qobject_cast<QWidget*>(object.data());
@@ -174,7 +174,9 @@ namespace
                     continue;
                 }
                 // Out of the application at once, but deleted later: the engine may be going because of a signal
-                // of this very widget.
+                // of this very widget. An engine that goes deletes at once what it owns, which is what has no
+                // parent.
+                QQmlEngine::setObjectOwnership(widget, QQmlEngine::CppOwnership);
                 widget->hide();
                 widget->setParent(nullptr);
                 widget->deleteLater();
@@ -302,6 +304,11 @@ void Qross::installWidgets(QQmlEngine& engine, const QString& directory)
     const QJSValue functions = provide.call({ factory });
     for (const QString& name : { QStringLiteral("loadUi"), QStringLiteral("findChild") })
         global.setProperty(name, functions.property(name));
+}
+
+void Qross::removeWidgets(QQmlEngine& engine)
+{
+    delete engine.findChild<Factory*>(Qt::FindDirectChildrenOnly);
 }
 
 #include "widgets.moc"

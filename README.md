@@ -306,9 +306,11 @@ file from the directory of the script, and `findChild(object, name)`
 finds the objects inside it. Everything a script makes this way goes
 with its next run or with the script, also what it put into a window of
 the application, so that a script run again does not find its own
-leftovers there. What has no parent belongs to the engine, like any
-parentless object a slot returns, and goes as soon as the script no
-longer refers to it.
+leftovers there. It is out of the windows at once and deleted when
+control is back in the event loop: a button of the script may be what
+made the application run the script again. What has no parent belongs
+to the engine, like any parentless object a slot returns, and goes as
+soon as the script no longer refers to it.
 
 ## Status
 

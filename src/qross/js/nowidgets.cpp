@@ -16,3 +16,7 @@ std::optional<Error> Qross::widgetsRefusal()
 void Qross::installWidgets(QQmlEngine&, const QString&)
 {
 }
+
+void Qross::removeWidgets(QQmlEngine&)
+{
+}

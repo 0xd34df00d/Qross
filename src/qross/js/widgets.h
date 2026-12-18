@@ -43,4 +43,15 @@ namespace Qross
      * a slot returns, and goes as soon as the script lets go of it.
      */
     void installWidgets(QQmlEngine& engine, const QString& directory);
+
+    /**
+     * Takes the widgets a script made out of the application and leaves
+     * them to the event loop to delete. To be called before \p engine
+     * goes: an engine deletes at once what it owns as it goes, and the
+     * widget may be in the middle of the signal that ends the engine, a
+     * button of the script that makes the application run it again.
+     * Which widgets the engine still sees as its own by then differs
+     * between versions of Qt: since 6.11 it goes after its child objects.
+     */
+    void removeWidgets(QQmlEngine& engine);
 }
