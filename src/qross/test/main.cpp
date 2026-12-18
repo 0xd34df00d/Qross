@@ -98,7 +98,11 @@ int main(int argc, char** argv)
     app = new QApplication(argc, argv);
     TestObject* testobj1 = new TestObject(0, "TestObject1");
     TestObject* testobj2 = new TestObject(0, "TestObject2");
-    Qross::Manager* manager = new Qross::Manager();
+    // A test says here what it wants of the settings.
+    Qross::Settings settings;
+    if (qgetenv("QROSS_TEST_EXIT") == "obeyed")
+        settings.python.exit = Qross::PythonSettings::Exit::Obeyed;
+    Qross::Manager* manager = new Qross::Manager(settings);
     manager->addObject(testobj1);
     manager->addObject(testobj2);
 

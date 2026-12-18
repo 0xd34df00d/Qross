@@ -110,7 +110,10 @@ Unreleased
   longer ends the application with PyQt6: sys.excepthook is one of Qross
   in the Python it starts. It logs the exception as a warning, like one
   in a handler that Qross calls, or has Python print both kinds if the
-  Settings of the Manager say so (PythonSettings::uncaught).
+  Settings of the Manager say so (PythonSettings::uncaught). sys.exit()
+  in such code is reported the same way and no longer ends the
+  application, unless the Settings leave that to Python
+  (PythonSettings::exit).
 * Ruby: rewritten on the C API for Ruby 3.2 or later. Ruby starts the way
   the ruby binary does, with RubyGems and the load path available.
   Scripts run with the script as self in a binding that keeps local

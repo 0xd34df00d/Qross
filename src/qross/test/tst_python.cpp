@@ -1279,6 +1279,47 @@ Global.point((1.5, -1.5)) == (1, -1),
         QCOMPARE(boundaries->toList(), QVariantList(13, true));
     }
 
+    void reportsExitsWherePythonActsOnThem()
+    {
+        // PyRun_SimpleString() does with an exception what the code does that PySide6 or PyQt6 calls from C++: it
+        // ends in PyErr_Print(), which ends the process for SystemExit unless Python is set up to stay.
+        const auto script = run(R"py(
+import io
+import sys
+
+try:
+    import ctypes
+except ImportError:
+    ctypes = None
+
+def leave():
+    shown = io.StringIO()
+    stderr, sys.stderr = sys.stderr, shown
+    try:
+        status = ctypes.pythonapi.PyRun_SimpleString(b"raise SystemExit(3)")
+    finally:
+        sys.stderr = stderr
+    return [status, shown.getvalue()]
+)py");
+        QVERIFY2(!script->error(), describe(*script).constData());
+        QCOMPARE(script->evaluate("sys.flags.inspect")->toInt(), 1);
+        if (!script->evaluate("ctypes is not None")->toBool())
+            QSKIP("Python has no ctypes here");
+
+        if (printing())
+            QTest::failOnWarning();
+        else
+            QTest::ignoreMessage(QtWarningMsg, QRegularExpression(QStringLiteral("^Qross: \"SystemExit: 3.nTraceback ")));
+        const auto left = script->call(QStringLiteral("leave"));
+        QVERIFY2(left, describe(*script).constData());
+        QCOMPARE(left->toList().value(0).toInt(), -1);
+        const QString printed = left->toList().value(1).toString();
+        if (printing())
+            QVERIFY2(printed.startsWith(QStringLiteral("Traceback ")) && printed.endsWith(QStringLiteral("SystemExit: 3\n")), qPrintable(printed));
+        else
+            QCOMPARE(printed, QString());
+    }
+
     void fillsContainersFromLists()
     {
         // A set has no end to add to, a vector keeps the order of the list.

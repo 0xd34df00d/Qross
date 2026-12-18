@@ -406,6 +406,54 @@ def printed():
         m_manager->removeObject(QStringLiteral("Panel"));
     }
 
+    void staysUpWhenCodeOfTheBindingExits()
+    {
+        if (!m_available)
+            QSKIP("No binding");
+        QWidget panel;
+        m_manager->addObject(&panel, QStringLiteral("Panel"));
+        const auto script = run(R"py(
+import io
+import sys
+import qross
+from $B import QtWidgets
+
+shown = io.StringIO()
+stderr, sys.stderr = sys.stderr, shown
+panel = qross.cast(Panel, QtWidgets.QWidget)
+
+def leave(title):
+    Local.see('leaving for ' + title)
+    sys.exit(3)
+
+panel.windowTitleChanged.connect(leave)
+panel.windowTitleChanged.connect(lambda title: Local.see('after ' + title))
+
+def printed():
+    sys.stderr = stderr
+    return shown.getvalue()
+)py");
+        QVERIFY2(!script->error(), describe(*script).constData());
+        const qsizetype seen = m_host.seen().size();
+
+        // Python ends the process for sys.exit() in a handler that a binding calls, with either binding, unless
+        // it is set up to stay, which is the default of the Manager. The exit is then one more exception.
+        if (m_printing)
+            QTest::failOnWarning();
+        else
+            QTest::ignoreMessage(QtWarningMsg, QRegularExpression(QStringLiteral("^Qross: \"SystemExit: 3.nTraceback .* in leave")));
+        panel.setWindowTitle(QStringLiteral("now"));
+        QCOMPARE(m_host.seen().mid(seen), QVariantList({ QStringLiteral("leaving for now"), QStringLiteral("after now") }));
+
+        const auto printed = script->call(QStringLiteral("printed"));
+        QVERIFY2(printed, describe(*script).constData());
+        if (m_printing)
+            QVERIFY2(printed->toString().startsWith(QStringLiteral("Traceback ")) && printed->toString().endsWith(QStringLiteral("SystemExit: 3\n")), qPrintable(printed->toString()));
+        else
+            QCOMPARE(printed->toString(), QString());
+        m_manager->removeObject(QStringLiteral("Panel"));
+    }
+
     void prefersPySide6WhenBothAreLoaded()
     {
         if (!m_available || !both())

@@ -91,11 +91,13 @@ private Q_SLOTS:
         QCOMPARE(plain.parent(), &parent);
         QVERIFY(plain.settings().ruby.crashHandlers);
         QCOMPARE(plain.settings().python.uncaught, Qross::PythonSettings::Uncaught::Logged);
+        QCOMPARE(plain.settings().python.exit, Qross::PythonSettings::Exit::Reported);
 
-        const Qross::Manager quiet({ .python = { .uncaught = Qross::PythonSettings::Uncaught::Printed }, .ruby = { .crashHandlers = false } }, &parent);
+        const Qross::Manager quiet({ .python = { .uncaught = Qross::PythonSettings::Uncaught::Printed, .exit = Qross::PythonSettings::Exit::Obeyed }, .ruby = { .crashHandlers = false } }, &parent);
         QCOMPARE(quiet.parent(), &parent);
         QVERIFY(!quiet.settings().ruby.crashHandlers);
         QCOMPARE(quiet.settings().python.uncaught, Qross::PythonSettings::Uncaught::Printed);
+        QCOMPARE(quiet.settings().python.exit, Qross::PythonSettings::Exit::Obeyed);
     }
 
     void reportsPluginsThatDoNotLoad()

@@ -32,6 +32,32 @@ namespace Qross
          * A Python that the application runs itself keeps its hook.
          */
         Uncaught uncaught = Uncaught::Logged;
+
+        /// What becomes of \c sys.exit() where Python itself acts on it.
+        enum class Exit
+        {
+            /// It is an exception like any other, reported as \a uncaught says.
+            Reported,
+            /// Python ends the application, as it ends a program of its own.
+            Obeyed,
+        };
+
+        /**
+         * What becomes of \c sys.exit() in code of a script that PySide6
+         * or PyQt6 calls from C++. The exception it raises reaches
+         * Python's own handling there, which ends the process for this
+         * one before it asks any hook. Everywhere else Qross has the
+         * exception first and treats it like any other: at the top level
+         * of a script it is the error of the run, and in a handler that
+         * Qross calls it is reported as \a uncaught says.
+         *
+         * \c Reported is the setting Python has for staying up after its
+         * program, \c PyConfig::inspect, so scripts read 1 from
+         * \c sys.flags.inspect. Python gets it as it starts: the first
+         * \a Manager that needs Python decides, and a Python that the
+         * application runs itself stays as the application set it up.
+         */
+        Exit exit = Exit::Reported;
     };
 
     /**

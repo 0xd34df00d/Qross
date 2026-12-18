@@ -70,6 +70,14 @@ if(QROSS_WITH_PYTHON)
     endforeach()
 
     qross_add_script_test(python_unittest ${CMAKE_CURRENT_SOURCE_DIR}/unittest.py)
+    # The script ends the process where the settings leave that to Python, so what it printed is what counts.
+    qross_add_script_test(python_exit_obeyed ${CMAKE_CURRENT_SOURCE_DIR}/exit.py)
+    set_property(TEST python_exit_obeyed APPEND PROPERTY ENVIRONMENT "QROSS_TEST_EXIT=obeyed")
+    set_tests_properties(python_exit_obeyed PROPERTIES
+        PASS_REGULAR_EXPRESSION "about to exit"
+        FAIL_REGULAR_EXPRESSION "still running"
+        SKIP_REGULAR_EXPRESSION "no ctypes here"
+    )
     qross_add_exit_test(python_exit_hook qross${SHLIB_SUFFIX} ${CMAKE_CURRENT_SOURCE_DIR}/exithook.py "exit hook sees [a-z, ]*python")
     qross_add_exit_test(python_exit_hook_with_static_manager qrossstatic ${CMAKE_CURRENT_SOURCE_DIR}/exithook.py "exit hook sees [a-z, ]*python")
 endif()

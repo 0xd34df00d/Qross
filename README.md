@@ -253,8 +253,20 @@ Qross::Manager manager({ .python = { .uncaught = Qross::PythonSettings::Uncaught
 ```
 
 A script can set a hook of its own, and an application that runs Python
-itself keeps the one it has. `sys.exit()` in such code ends the
-application with either binding.
+itself keeps the one it has.
+
+`sys.exit()` is an exception like any other wherever Qross is the one to
+see it: at the top level of a script it is the error of the run, in a
+handler that Qross calls it is reported as above. In code that a binding
+calls, Python sees it first and would end the application, with either
+binding. Qross therefore starts Python with its setting for staying up,
+the one behind `python -i`, and the exit is reported like any other
+exception; the price is that scripts read 1 from `sys.flags.inspect`. An
+application that would rather have Python end it says so:
+
+```cpp
+Qross::Manager manager({ .python = { .exit = Qross::PythonSettings::Exit::Obeyed } });
+```
 
 Objects stay owned by the application; a wrapper of an object that has
 been deleted raises an error when used. In Python and Ruby a wrapper also

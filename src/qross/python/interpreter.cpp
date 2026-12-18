@@ -160,6 +160,9 @@ void PythonInterpreter::start()
     // Signals stay with the application.
     config.install_signal_handlers = 0;
     config.parse_argv = 0;
+    // With this, PyErr_Print() hands SystemExit to the hook like any other exception instead of ending the process.
+    if (interpreterInfo()->manager()->settings().python.exit == PythonSettings::Exit::Reported)
+        config.inspect = 1;
     const PyStatus status = Py_InitializeFromConfig(&config);
     PyConfig_Clear(&config);
     if (PyStatus_Exception(status))
