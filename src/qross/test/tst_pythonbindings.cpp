@@ -7,6 +7,7 @@
 #include <qross/core/script.h>
 #include <memory>
 #include <optional>
+#include <QtCore/QRegularExpression>
 #include <QtCore/QStringListModel>
 #include <QtGui/QFont>
 #include <QtTest/QTest>
@@ -330,6 +331,55 @@ gc.collect()
         const qsizetype seen = m_host.seen().size();
         panel.setWindowTitle(QStringLiteral("set"));
         QCOMPARE(m_host.seen().mid(seen), QVariantList({ QStringLiteral("title set") }));
+        m_manager->removeObject(QStringLiteral("Panel"));
+    }
+
+    void survivesCodeOfTheBindingThatRaises()
+    {
+        if (!m_available)
+            QSKIP("No binding");
+        QWidget panel;
+        m_manager->addObject(&panel, QStringLiteral("Panel"));
+        const auto script = run(R"py(
+import qross
+from $B import QtCore, QtWidgets
+
+panel = qross.cast(Panel, QtWidgets.QWidget)
+
+def bad(title):
+    Local.see('bad ' + title)
+    raise RuntimeError('raised for ' + title)
+
+panel.windowTitleChanged.connect(bad)
+panel.windowTitleChanged.connect(lambda title: Local.see('good ' + title))
+
+class Watcher(QtCore.QObject):
+    def eventFilter(self, watched, event):
+        if event.type() == QtCore.QEvent.Type.User:
+            Local.see('filter')
+            raise RuntimeError('raised in a filter')
+        return False
+
+watcher = Watcher()
+panel.installEventFilter(watcher)
+)py");
+        QVERIFY2(!script->error(), describe(*script).constData());
+        const qsizetype seen = m_host.seen().size();
+
+        // A handler of a signal and a method that overrides a virtual one, both called by the binding from C++.
+        // PyQt6 ends the process for an exception in either while sys.excepthook is the one Python starts with,
+        // and PySide6 prints it: with the hook of Qross it is a warning, as in a handler that Qross calls.
+        for (const QString& title : { QStringLiteral("one"), QStringLiteral("two") })
+        {
+            QTest::ignoreMessage(QtWarningMsg, QRegularExpression(QStringLiteral("^Qross: \"RuntimeError: raised for %1.nTraceback .* in bad").arg(title)));
+            panel.setWindowTitle(title);
+        }
+        QTest::ignoreMessage(QtWarningMsg, QRegularExpression(QStringLiteral("^Qross: \"RuntimeError: raised in a filter.nTraceback .* in eventFilter")));
+        QEvent event(QEvent::User);
+        QCoreApplication::sendEvent(&panel, &event);
+
+        const QVariantList expected { QStringLiteral("bad one"), QStringLiteral("good one"), QStringLiteral("bad two"), QStringLiteral("good two"), QStringLiteral("filter") };
+        QCOMPARE(m_host.seen().mid(seen), expected);
         m_manager->removeObject(QStringLiteral("Panel"));
     }
 

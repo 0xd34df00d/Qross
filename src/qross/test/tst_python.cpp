@@ -19,6 +19,7 @@
 #include <QtCore/QPoint>
 #include <QtCore/QPointer>
 #include <QtCore/QRect>
+#include <QtCore/QRegularExpression>
 #include <QtCore/QScopeGuard>
 #include <QtCore/QSize>
 #include <QtCore/QStringListModel>
@@ -263,6 +264,28 @@ boom()
         QCOMPARE(script->error()->message, QStringLiteral("ValueError: boom"));
         QCOMPARE(script->error()->line, 3);
         QVERIFY(script->error()->trace.contains(QStringLiteral("in boom")));
+    }
+
+    void logsExceptionsNothingCatches()
+    {
+        // What Python calls for such an exception, and what PyQt6 looks at before it ends the process for one.
+        QTest::ignoreMessage(QtWarningMsg, QRegularExpression(QStringLiteral("^Qross: \"ValueError: boom.nTraceback .* in boom.*ValueError: boom\"$")));
+        QTest::ignoreMessage(QtWarningMsg, QRegularExpression(QStringLiteral("^Qross: \"KeyError: no exception object\"$")));
+        const auto script = run(R"py(
+import sys
+
+def boom():
+    raise ValueError('boom')
+
+replaced = sys.excepthook is not sys.__excepthook__
+try:
+    boom()
+except ValueError:
+    sys.excepthook(*sys.exc_info())
+sys.excepthook(KeyError, 'no exception object', None)
+)py");
+        QVERIFY2(!script->error(), describe(*script).constData());
+        QCOMPARE(script->evaluate("replaced")->toBool(), true);
     }
 
     void listsFunctions()

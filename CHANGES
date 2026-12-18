@@ -106,6 +106,9 @@ Unreleased
   an instance of one. With a binding loaded Python is left running when
   the Manager goes, for what the scripts connected and made through it;
   their threads are waited for and their exit hooks run all the same.
+  An exception in a handler or an override that a binding calls is
+  logged as a warning: sys.excepthook is one of Qross in the Python it
+  starts, without which PyQt6 ends the application for such an exception.
 * Ruby: rewritten on the C API for Ruby 3.2 or later. Ruby starts the way
   the ruby binary does, with RubyGems and the load path available.
   Scripts run with the script as self in a binding that keeps local

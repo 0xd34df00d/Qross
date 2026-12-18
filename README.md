@@ -237,6 +237,17 @@ Python down does for them: their threads are waited for, their exit hooks
 run, what they left unreachable is collected and their output is written
 out. Python serves no further `Manager`.
 
+Code of a script that a binding calls from C++, a handler of a signal
+or a method that overrides a virtual one, has nobody to raise to. PyQt6
+ends the application for an exception in such code as long as
+`sys.excepthook` is the one Python starts with, and PySide6 prints it.
+In the Python that Qross starts, the hook logs the exception with its
+traceback as a warning of the application instead, as Qross does for a
+handler it calls itself, and the application goes on. A script can set
+a hook of its own, and an application that runs Python itself keeps the
+one it has. `sys.exit()` in such code ends the application with either
+binding.
+
 Objects stay owned by the application; a wrapper of an object that has
 been deleted raises an error when used. In Python and Ruby a wrapper also
 answers `className()`, `property(name)`, `setProperty(name, value)` and

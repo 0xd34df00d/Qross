@@ -69,6 +69,47 @@ namespace
             PyErr_Clear();
         }
     }
+
+    /// What \p kind and \p value stand for, as sys.excepthook() gets them: \p value need not be an exception.
+    Error describe(PyObject* kind, PyObject* value)
+    {
+        if (PyExceptionInstance_Check(value))
+            return errorOf(value);
+        const Ref name(PyType_Check(kind) ? PyType_GetName(reinterpret_cast<PyTypeObject*>(kind)) : PyObject_Str(kind));
+        const Ref text(PyObject_Str(value));
+        PyErr_Clear();
+        return Error { QStringLiteral("%1: %2").arg(textOf(name.get()), textOf(text.get())) };
+    }
+
+    PyObject* reportException(PyObject*, PyObject* arguments)
+    {
+        PyObject* kind = nullptr;
+        PyObject* value = nullptr;
+        PyObject* trace = nullptr;
+        if (!PyArg_ParseTuple(arguments, "OOO:excepthook", &kind, &value, &trace))
+            return nullptr;
+        // Nothing awaits what raised this, so it can only be logged, like an exception in a handler Qross calls.
+        qrosswarning(describe(kind, value).toString());
+        Py_RETURN_NONE;
+    }
+
+    PyMethodDef exceptionHook = { "excepthook", reportException, METH_VARARGS, "excepthook(type, value, traceback): logs the exception as a warning of the application" };
+
+    /**
+     * Makes reportException() what sys.excepthook is. Python calls that
+     * for an exception nothing catches, which here is one in code a Qt
+     * binding calls from C++: a handler of a signal, a method that
+     * overrides a virtual one. PyQt6 ends the process with qFatal() for
+     * such an exception as long as the hook is the one Python starts
+     * with, and calls any other.
+     *
+     * \return whether that worked; otherwise the exception is raised.
+     */
+    bool installExceptionHook()
+    {
+        const Ref hook(PyCFunction_New(&exceptionHook, nullptr));
+        return hook && PySys_SetObject("excepthook", hook.get()) == 0;
+    }
 }
 
 PythonInterpreter::PythonInterpreter(InterpreterInfo* info)
@@ -112,7 +153,7 @@ void PythonInterpreter::start()
         m_failure = Error { QStringLiteral("Python failed to start: %1").arg(QString::fromUtf8(status.err_msg ? status.err_msg : "no details")) };
         return;
     }
-    if (!registerModule())
+    if (!registerModule() || !installExceptionHook())
         m_failure = takeException();
     // Released here and taken per call, so that callbacks work from any thread.
     m_mainThread = PyEval_SaveThread();
@@ -178,19 +219,23 @@ Error Qross::takeException()
     const Ref exception(PyErr_GetRaisedException());
     if (!exception)
         return Error { QStringLiteral("Python failed without raising an exception") };
+    return errorOf(exception.get());
+}
 
-    const Ref typeName(PyObject_GetAttrString(reinterpret_cast<PyObject*>(Py_TYPE(exception.get())), "__name__"));
-    const Ref text(PyObject_Str(exception.get()));
+Error Qross::errorOf(PyObject* exception)
+{
+    const Ref typeName(PyObject_GetAttrString(reinterpret_cast<PyObject*>(Py_TYPE(exception)), "__name__"));
+    const Ref text(PyObject_Str(exception));
     const QString message = QStringLiteral("%1: %2").arg(textOf(typeName.get()), textOf(text.get()));
 
     QString trace;
     const Ref module(PyImport_ImportModule("traceback"));
-    const Ref lines(module ? PyObject_CallMethod(module.get(), "format_exception", "O", exception.get()) : nullptr);
+    const Ref lines(module ? PyObject_CallMethod(module.get(), "format_exception", "O", exception) : nullptr);
     if (const auto list = lines ? toVariant(lines.get()) : std::nullopt)
         trace = list->toStringList().join(QString()).trimmed();
 
     long line = -1;
-    for (Ref frame(PyException_GetTraceback(exception.get())); frame && frame.get() != Py_None; frame = Ref(PyObject_GetAttrString(frame.get(), "tb_next")))
+    for (Ref frame(PyException_GetTraceback(exception)); frame && frame.get() != Py_None; frame = Ref(PyObject_GetAttrString(frame.get(), "tb_next")))
     {
         const Ref number(PyObject_GetAttrString(frame.get(), "tb_lineno"));
         if (number)
@@ -198,7 +243,7 @@ Error Qross::takeException()
     }
     if (line < 0)
     {
-        const Ref number(PyObject_GetAttrString(exception.get(), "lineno"));
+        const Ref number(PyObject_GetAttrString(exception, "lineno"));
         if (number && number.get() != Py_None)
             line = PyLong_AsLong(number.get());
     }
