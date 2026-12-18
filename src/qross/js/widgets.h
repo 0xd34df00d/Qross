@@ -52,6 +52,10 @@ namespace Qross
      * button of the script that makes the application run it again.
      * Which widgets the engine still sees as its own by then differs
      * between versions of Qt: since 6.11 it goes after its child objects.
+     *
+     * A widget that leaves can call a handler of the script, a dock
+     * that says it is hidden now. From then on the constructors and
+     * loadUi() throw: what they made would stay behind.
      */
     void removeWidgets(QQmlEngine& engine);
 }

@@ -8,11 +8,13 @@
 #include <thread>
 #include <QtCore/QFile>
 #include <QtCore/QPointer>
+#include <QtCore/QRegularExpression>
 #include <QtCore/QTemporaryDir>
 #include <QtTest/QTest>
 #include <QtWidgets/QBoxLayout>
 #include <QtWidgets/QFormLayout>
 #include <QtWidgets/QGridLayout>
+#include <QtWidgets/QDockWidget>
 #include <QtWidgets/QLabel>
 #include <QtWidgets/QLineEdit>
 #include <QtWidgets/QPushButton>
@@ -299,6 +301,36 @@ var failures = [];
         QVERIFY(object<QWidget>(script, "window") != window);
         QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
         QVERIFY(!window && !pressed);
+    }
+
+    void makesNothingWhileItsWidgetsGo()
+    {
+        QWidget panel;
+        new QVBoxLayout(&panel);
+        panel.show();
+        Qross::Config made = config(R"js(
+var dock = new QDockWidget(Panel);
+dock.show();
+dock.visibilityChanged.connect(function(visible) {
+    if (visible)
+        return;
+    Panel.windowTitle = "the handler ran";
+    new QLabel(Panel);
+});
+)js");
+        made.objects << Qross::Published { &panel, QStringLiteral("Panel") };
+        {
+            Qross::Script script(m_manager, made);
+            QVERIFY2(script.run(), describe(script).constData());
+            QVERIFY(panel.findChild<QDockWidget*>()->isVisible());
+            // The dock is hidden as the script goes, which calls the handler: the label it wants would stay in
+            // the panel, made after the script was asked for what it made.
+            QTest::ignoreMessage(QtWarningMsg, QRegularExpression(QStringLiteral("TypeError: a script that is going makes nothing more")));
+        }
+        QCOMPARE(panel.windowTitle(), QStringLiteral("the handler ran"));
+        QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+        QCOMPARE(panel.findChildren<QLabel*>().size(), 0);
+        QCOMPARE(panel.findChildren<QDockWidget*>().size(), 0);
     }
 
     void givesWayToPublishedObjects()

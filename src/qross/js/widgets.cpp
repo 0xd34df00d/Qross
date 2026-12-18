@@ -154,6 +154,7 @@ namespace
         const QString m_directory;
         QList<QPointer<QObject>> m_made;
         qsizetype m_tidyAt = 64;
+        bool m_going = false;
     public:
         Factory(const QString& directory, QObject* parent)
             : QObject(parent)
@@ -164,8 +165,10 @@ namespace
         ~Factory() override
         {
             // What a script made for a parent in the application would stay there, in the way of the next run and
-            // one more of it with every run.
-            for (const QPointer<QObject>& object : std::as_const(m_made))
+            // one more of it with every run. A widget that leaves can call a handler of the script, which gets
+            // nothing made any more.
+            m_going = true;
+            for (const QPointer<QObject>& object : std::exchange(m_made, {}))
             {
                 auto* const widget = qobject_cast<QWidget*>(object.data());
                 if (!widget)
@@ -259,7 +262,7 @@ namespace
         /// \return whether widgets can be made here and \p problem is empty; throws into the engine otherwise.
         bool canMake(const QString& problem)
         {
-            const std::optional<Error> refusal = widgetsRefusal();
+            const std::optional<Error> refusal = m_going ? Error { QStringLiteral("a script that is going makes nothing more") } : widgetsRefusal();
             if (!refusal && problem.isEmpty())
                 return true;
             refuse(this, refusal ? refusal->message : problem);
