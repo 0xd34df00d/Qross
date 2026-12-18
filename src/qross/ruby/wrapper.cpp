@@ -13,12 +13,12 @@
 #include <QtCore/QMetaProperty>
 #include <QtCore/QPointer>
 #include <QtCore/QRect>
-#include <QtCore/QSequentialIterable>
 #include <QtCore/QSet>
 #include <QtCore/QVarLengthArray>
 #include "../core/metafunction.h"
 #include "../core/number.h"
 #include "../core/object.h"
+#include "../core/sequence.h"
 #include "../core/wrapperinterface.h"
 #include "call.h"
 #include "context.h"
@@ -234,15 +234,15 @@ namespace
 
         // Any other array fills a container through the metatype's view.
         argument.value = QVariant(type);
-        QSequentialIterable sequence;
-        if (RB_TYPE_P(value, T_ARRAY) && argument.value.isValid() && QMetaType::view(type, argument.value.data(), QMetaType::fromType<QSequentialIterable>(), &sequence))
+        SequenceView sequence;
+        if (RB_TYPE_P(value, T_ARRAY) && argument.value.isValid() && QMetaType::view(type, argument.value.data(), QMetaType::fromType<SequenceView>(), &sequence))
         {
             for (long i = 0; i < RARRAY_LEN(value); ++i)
             {
                 Argument element;
-                if (const auto ok = convertArgument(rb_ary_entry(value, i), sequence.valueMetaType(), element); !ok)
+                if (const auto ok = convertArgument(rb_ary_entry(value, i), sequence.metaContainer().valueMetaType(), element); !ok)
                     return ok;
-                sequence.addValue(element.value, QSequentialIterable::AtEnd);
+                appendTo(sequence, element.value);
             }
             return {};
         }

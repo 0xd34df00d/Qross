@@ -18,6 +18,7 @@ set(qrosscore_HEADERS
     metatype.h
     metafunction.h
     number.h
+    sequence.h
     interpreter.h
     context.h
     script.h

@@ -12,11 +12,11 @@
 #include <QtCore/QMetaProperty>
 #include <QtCore/QPointer>
 #include <QtCore/QRect>
-#include <QtCore/QSequentialIterable>
 #include <QtCore/QVarLengthArray>
 #include "../core/metafunction.h"
 #include "../core/number.h"
 #include "../core/object.h"
+#include "../core/sequence.h"
 #include "../core/wrapperinterface.h"
 #include "bridge.h"
 #include "context.h"
@@ -253,8 +253,8 @@ namespace
 
         // Any other sequence fills a container through the metatype's view.
         argument.value = QVariant(type);
-        QSequentialIterable sequence;
-        if (PySequence_Check(object) && !PyUnicode_Check(object) && argument.value.isValid() && QMetaType::view(type, argument.value.data(), QMetaType::fromType<QSequentialIterable>(), &sequence))
+        SequenceView sequence;
+        if (PySequence_Check(object) && !PyUnicode_Check(object) && argument.value.isValid() && QMetaType::view(type, argument.value.data(), QMetaType::fromType<SequenceView>(), &sequence))
         {
             const Py_ssize_t count = PySequence_Size(object);
             if (count < 0)
@@ -263,9 +263,9 @@ namespace
             {
                 const Ref item(PySequence_GetItem(object, i));
                 Argument element;
-                if (!item || !convertArgument(item.get(), sequence.valueMetaType(), element))
+                if (!item || !convertArgument(item.get(), sequence.metaContainer().valueMetaType(), element))
                     return false;
-                sequence.addValue(element.value, QSequentialIterable::AtEnd);
+                appendTo(sequence, element.value);
             }
             return true;
         }
