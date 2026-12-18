@@ -10,8 +10,10 @@
 #include <qross/core/script.h>
 #include <qross/core/wrapperinterface.h>
 #include <functional>
+#include <algorithm>
 #include <optional>
 #include <thread>
+#include <vector>
 #include <QtCore/QCborValue>
 #include <QtCore/QCoreApplication>
 #include <QtCore/QJsonDocument>
@@ -21,6 +23,7 @@
 #include <QtCore/QRect>
 #include <QtCore/QRegularExpression>
 #include <QtCore/QScopeGuard>
+#include <QtCore/QSet>
 #include <QtCore/QSize>
 #include <QtCore/QStringListModel>
 #include <QtCore/QThread>
@@ -160,6 +163,13 @@ public Q_SLOTS:
     qlonglong signedLongLong(qlonglong value) { return value; }
     qulonglong unsignedLongLong(qulonglong value) { return value; }
     QList<int> integers(const QList<int>& values) { return values; }
+    QList<int> distinct(const QSet<int>& values)
+    {
+        QList<int> sorted(values.cbegin(), values.cend());
+        std::sort(sorted.begin(), sorted.end());
+        return sorted;
+    }
+    QStringList words(const std::vector<QString>& values) { return QStringList(values.cbegin(), values.cend()); }
     Mode mode(Mode mode) { return mode; }
     QPoint point(const QPoint& value) { return value; }
     QSize size(const QSize& value) { return value; }
@@ -1225,6 +1235,26 @@ Global.point((1.5, -1.5)) == (1, -1),
 ])py");
         QVERIFY2(boundaries, describe(*script).constData());
         QCOMPARE(boundaries->toList(), QVariantList(13, true));
+    }
+
+    void fillsContainersFromLists()
+    {
+        // A set has no end to add to, a vector keeps the order of the list.
+        const auto script = run(R"py(
+checks = [
+    Global.distinct([3, 1, 3, 2]) == [1, 2, 3],
+    Global.distinct([]) == [],
+    Global.words(['b', 'a', 'b']) == ['b', 'a', 'b'],
+]
+try:
+    Global.distinct([1, 'two'])
+    refused = ''
+except TypeError as error:
+    refused = str(error)
+)py");
+        QVERIFY2(!script->error(), describe(*script).constData());
+        QCOMPARE(script->evaluate("checks")->toList(), QVariantList(3, true));
+        QCOMPARE(script->evaluate("refused")->toString(), QStringLiteral("cannot convert str to int"));
     }
 
     void registersModules()

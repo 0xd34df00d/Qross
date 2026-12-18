@@ -253,8 +253,8 @@ namespace
 
         // Any other sequence fills a container through the metatype's view.
         argument.value = QVariant(type);
-        SequenceView sequence;
-        if (PySequence_Check(object) && !PyUnicode_Check(object) && argument.value.isValid() && QMetaType::view(type, argument.value.data(), QMetaType::fromType<SequenceView>(), &sequence))
+        Sequence sequence(argument.value);
+        if (PySequence_Check(object) && !PyUnicode_Check(object) && sequence.isValid())
         {
             const Py_ssize_t count = PySequence_Size(object);
             if (count < 0)
@@ -263,9 +263,9 @@ namespace
             {
                 const Ref item(PySequence_GetItem(object, i));
                 Argument element;
-                if (!item || !convertArgument(item.get(), sequence.metaContainer().valueMetaType(), element))
+                if (!item || !convertArgument(item.get(), sequence.elementType(), element))
                     return false;
-                appendTo(sequence, element.value);
+                sequence.add(element.value);
             }
             return true;
         }

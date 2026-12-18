@@ -8,6 +8,7 @@ set(qrosscore_SRCS
     number.cpp
     object.cpp
     published.cpp
+    sequence.cpp
 )
 
 set(qrosscore_HEADERS

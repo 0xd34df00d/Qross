@@ -5,34 +5,29 @@
 
 #pragma once
 
+#include <QtCore/QIterable>
 #include <QtCore/QVariant>
-#if QT_VERSION >= QT_VERSION_CHECK(6, 11, 0)
-#include <QtCore/QMetaSequence>
-#else
-#include <QtCore/QSequentialIterable>
-#endif
+#include "qross_export.h"
 
 namespace Qross
 {
     /**
-     * A container of any type as the sequence of its elements, which
-     * QMetaType::view() makes of it for a backend that fills one. Qt 6.11
-     * has a class of QMetaSequence for this and deprecates the one
-     * before it.
+     * The container in a QVariant as the sequence of its elements, for a
+     * backend that fills a QList<int> or a QSet<QString> from the list of
+     * a script. An element goes to the end where the container has one,
+     * and where the container puts it otherwise, as a set does.
      */
-#if QT_VERSION >= QT_VERSION_CHECK(6, 11, 0)
-    using SequenceView = QMetaSequence::Iterable;
-#else
-    using SequenceView = QSequentialIterable;
-#endif
-
-    /// Adds \p value at the end of \p sequence, converted to the type of its elements.
-    inline void appendTo(SequenceView& sequence, const QVariant& value)
+    class QROSSCORE_EXPORT Sequence
     {
-#if QT_VERSION >= QT_VERSION_CHECK(6, 11, 0)
-        sequence.append(value);
-#else
-        sequence.addValue(value, QSequentialIterable::AtEnd);
-#endif
-    }
+        QIterable<QMetaSequence> m_container { QMetaSequence(), nullptr };
+    public:
+        /// Views the container that \p container holds. The variant has to outlive the view and stay as it is.
+        explicit Sequence(QVariant& container);
+
+        /// \return whether there is a container, and one that takes elements.
+        bool isValid() const;
+        QMetaType elementType() const;
+        /// Adds \p value, converted to the type of the elements unless it has that type.
+        void add(const QVariant& value);
+    };
 }

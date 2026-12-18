@@ -234,15 +234,15 @@ namespace
 
         // Any other array fills a container through the metatype's view.
         argument.value = QVariant(type);
-        SequenceView sequence;
-        if (RB_TYPE_P(value, T_ARRAY) && argument.value.isValid() && QMetaType::view(type, argument.value.data(), QMetaType::fromType<SequenceView>(), &sequence))
+        Sequence sequence(argument.value);
+        if (RB_TYPE_P(value, T_ARRAY) && sequence.isValid())
         {
             for (long i = 0; i < RARRAY_LEN(value); ++i)
             {
                 Argument element;
-                if (const auto ok = convertArgument(rb_ary_entry(value, i), sequence.metaContainer().valueMetaType(), element); !ok)
+                if (const auto ok = convertArgument(rb_ary_entry(value, i), sequence.elementType(), element); !ok)
                     return ok;
-                appendTo(sequence, element.value);
+                sequence.add(element.value);
             }
             return {};
         }
