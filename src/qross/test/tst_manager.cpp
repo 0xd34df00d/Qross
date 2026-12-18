@@ -90,10 +90,12 @@ private Q_SLOTS:
         const Qross::Manager plain(&parent);
         QCOMPARE(plain.parent(), &parent);
         QVERIFY(plain.settings().ruby.crashHandlers);
+        QCOMPARE(plain.settings().python.uncaught, Qross::PythonSettings::Uncaught::Logged);
 
-        const Qross::Manager quiet({ .ruby = { .crashHandlers = false } }, &parent);
+        const Qross::Manager quiet({ .python = { .uncaught = Qross::PythonSettings::Uncaught::Printed }, .ruby = { .crashHandlers = false } }, &parent);
         QCOMPARE(quiet.parent(), &parent);
         QVERIFY(!quiet.settings().ruby.crashHandlers);
+        QCOMPARE(quiet.settings().python.uncaught, Qross::PythonSettings::Uncaught::Printed);
     }
 
     void reportsPluginsThatDoNotLoad()

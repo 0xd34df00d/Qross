@@ -6,6 +6,7 @@
  **********************************************************************/
 
 #include "interpreter.h"
+#include "../core/manager.h"
 #include "bridge.h"
 #include "context.h"
 #include "function.h"
@@ -23,6 +24,8 @@ namespace
     PythonInterpreter* serving = nullptr;
     /// Set when the interpreter that started Python goes: Python is finalized then, or left to the Qt bindings.
     bool ended = false;
+    /// What the Manager that Python serves, or served last, wants done with an exception that nothing catches.
+    PythonSettings::Uncaught uncaught = PythonSettings::Uncaught::Logged;
 
     QString textOf(PyObject* object)
     {
@@ -81,6 +84,15 @@ namespace
         return Error { QStringLiteral("%1: %2").arg(textOf(name.get()), textOf(text.get())) };
     }
 
+    /// Has Python print the exception in \p arguments, those of its hook, as it does when the hook is its own.
+    PyObject* printException(PyObject* arguments)
+    {
+        if (PyObject* const own = PySys_GetObject("__excepthook__"))
+            return PyObject_CallObject(own, arguments);
+        PyErr_SetString(PyExc_RuntimeError, "sys.__excepthook__ is gone");
+        return nullptr;
+    }
+
     PyObject* reportException(PyObject*, PyObject* arguments)
     {
         PyObject* kind = nullptr;
@@ -88,12 +100,13 @@ namespace
         PyObject* trace = nullptr;
         if (!PyArg_ParseTuple(arguments, "OOO:excepthook", &kind, &value, &trace))
             return nullptr;
-        // Nothing awaits what raised this, so it can only be logged, like an exception in a handler Qross calls.
+        if (uncaught == PythonSettings::Uncaught::Printed)
+            return printException(arguments);
         qrosswarning(describe(kind, value).toString());
         Py_RETURN_NONE;
     }
 
-    PyMethodDef exceptionHook = { "excepthook", reportException, METH_VARARGS, "excepthook(type, value, traceback): logs the exception as a warning of the application" };
+    PyMethodDef exceptionHook = { "excepthook", reportException, METH_VARARGS, "excepthook(type, value, traceback): reports the exception the way the application has chosen" };
 
     /**
      * Makes reportException() what sys.excepthook is. Python calls that
@@ -128,6 +141,7 @@ std::expected<void, Error> PythonInterpreter::claim()
     if (ended)
         return std::unexpected(Error { QStringLiteral("Python cannot start again in this process") });
     serving = this;
+    uncaught = interpreterInfo()->manager()->settings().python.uncaught;
     if (!Py_IsInitialized())
     {
         start();
@@ -220,6 +234,22 @@ Error Qross::takeException()
     if (!exception)
         return Error { QStringLiteral("Python failed without raising an exception") };
     return errorOf(exception.get());
+}
+
+void Qross::reportUncaught()
+{
+    const Ref exception(PyErr_GetRaisedException());
+    if (exception && uncaught == PythonSettings::Uncaught::Printed)
+    {
+        const Ref trace(PyException_GetTraceback(exception.get()));
+        const Ref arguments(PyTuple_Pack(3, reinterpret_cast<PyObject*>(Py_TYPE(exception.get())), exception.get(), trace ? trace.get() : Py_None));
+        const Ref printed(arguments ? printException(arguments.get()) : nullptr);
+        if (printed)
+            return;
+        // What Python cannot print is not lost.
+        PyErr_Clear();
+    }
+    qrosswarning((exception ? errorOf(exception.get()) : takeException()).toString());
 }
 
 Error Qross::errorOf(PyObject* exception)

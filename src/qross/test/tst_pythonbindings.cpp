@@ -50,14 +50,16 @@ public Q_SLOTS:
  * The way between Qross and one of the Qt bindings for Python, named by
  * QROSS_TEST_BINDING: a process loads one, or both for the question which
  * of them values arrive in. Everything is skipped where the binding is not
- * installed.
+ * installed. With QROSS_TEST_PRINTING set, the Manager has Python print
+ * the exceptions that nothing catches.
  */
 class tst_PythonBindings : public QObject
 {
     Q_OBJECT
 
     const QByteArray m_binding = qgetenv("QROSS_TEST_BINDING");
-    std::optional<Qross::Manager> m_manager { std::in_place };
+    const bool m_printing = qEnvironmentVariableIsSet("QROSS_TEST_PRINTING");
+    std::optional<Qross::Manager> m_manager { std::in_place, Qross::Settings { .python = { .uncaught = m_printing ? Qross::PythonSettings::Uncaught::Printed : Qross::PythonSettings::Uncaught::Logged } } };
     Host m_host;
     QLabel m_label { QStringLiteral("host label") };
     bool m_available = false;
@@ -341,9 +343,13 @@ gc.collect()
         QWidget panel;
         m_manager->addObject(&panel, QStringLiteral("Panel"));
         const auto script = run(R"py(
+import io
+import sys
 import qross
 from $B import QtCore, QtWidgets
 
+shown = io.StringIO()
+stderr, sys.stderr = sys.stderr, shown
 panel = qross.cast(Panel, QtWidgets.QWidget)
 
 def bad(title):
@@ -362,24 +368,41 @@ class Watcher(QtCore.QObject):
 
 watcher = Watcher()
 panel.installEventFilter(watcher)
+
+def printed():
+    sys.stderr = stderr
+    return shown.getvalue()
 )py");
         QVERIFY2(!script->error(), describe(*script).constData());
         const qsizetype seen = m_host.seen().size();
 
         // A handler of a signal and a method that overrides a virtual one, both called by the binding from C++.
         // PyQt6 ends the process for an exception in either while sys.excepthook is the one Python starts with,
-        // and PySide6 prints it: with the hook of Qross it is a warning, as in a handler that Qross calls.
+        // and PySide6 prints it. With the hook of Qross it is what the Manager asked for with either binding: a
+        // warning, as in a handler that Qross calls, or what Python prints.
+        if (m_printing)
+            QTest::failOnWarning();
         for (const QString& title : { QStringLiteral("one"), QStringLiteral("two") })
         {
-            QTest::ignoreMessage(QtWarningMsg, QRegularExpression(QStringLiteral("^Qross: \"RuntimeError: raised for %1.nTraceback .* in bad").arg(title)));
+            if (!m_printing)
+                QTest::ignoreMessage(QtWarningMsg, QRegularExpression(QStringLiteral("^Qross: \"RuntimeError: raised for %1.nTraceback .* in bad").arg(title)));
             panel.setWindowTitle(title);
         }
-        QTest::ignoreMessage(QtWarningMsg, QRegularExpression(QStringLiteral("^Qross: \"RuntimeError: raised in a filter.nTraceback .* in eventFilter")));
+        if (!m_printing)
+            QTest::ignoreMessage(QtWarningMsg, QRegularExpression(QStringLiteral("^Qross: \"RuntimeError: raised in a filter.nTraceback .* in eventFilter")));
         QEvent event(QEvent::User);
         QCoreApplication::sendEvent(&panel, &event);
 
         const QVariantList expected { QStringLiteral("bad one"), QStringLiteral("good one"), QStringLiteral("bad two"), QStringLiteral("good two"), QStringLiteral("filter") };
         QCOMPARE(m_host.seen().mid(seen), expected);
+
+        const auto printed = script->call(QStringLiteral("printed"));
+        QVERIFY2(printed, describe(*script).constData());
+        const QRegularExpression tracebacks(QStringLiteral("^Traceback .* in bad\\n.*RuntimeError: raised for one\\nTraceback .*RuntimeError: raised for two\\nTraceback .* in eventFilter\\n.*RuntimeError: raised in a filter\\n$"), QRegularExpression::DotMatchesEverythingOption);
+        if (m_printing)
+            QVERIFY2(tracebacks.match(printed->toString()).hasMatch(), qPrintable(printed->toString()));
+        else
+            QCOMPARE(printed->toString(), QString());
         m_manager->removeObject(QStringLiteral("Panel"));
     }
 

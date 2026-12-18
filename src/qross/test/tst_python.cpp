@@ -206,7 +206,18 @@ class tst_Python : public QObject
     Q_OBJECT
 
     Host m_global;
-    std::optional<Qross::Manager> m_manager { std::in_place };
+    std::optional<Qross::Manager> m_manager { std::in_place, settings() };
+
+    /// The run with QROSS_TEST_PRINTING set has Python print the exceptions that nothing catches.
+    static bool printing()
+    {
+        return qEnvironmentVariableIsSet("QROSS_TEST_PRINTING");
+    }
+
+    static Qross::Settings settings()
+    {
+        return { .python = { .uncaught = printing() ? Qross::PythonSettings::Uncaught::Printed : Qross::PythonSettings::Uncaught::Logged } };
+    }
 
     std::unique_ptr<Qross::Script> run(const QByteArray& code, QObject* local = nullptr, Qross::ObjectOptions options = {})
     {
@@ -276,26 +287,57 @@ boom()
         QVERIFY(script->error()->trace.contains(QStringLiteral("in boom")));
     }
 
-    void logsExceptionsNothingCatches()
+    void reportsExceptionsNothingCatches()
     {
-        // What Python calls for such an exception, and what PyQt6 looks at before it ends the process for one.
-        QTest::ignoreMessage(QtWarningMsg, QRegularExpression(QStringLiteral("^Qross: \"ValueError: boom.nTraceback .* in boom.*ValueError: boom\"$")));
-        QTest::ignoreMessage(QtWarningMsg, QRegularExpression(QStringLiteral("^Qross: \"KeyError: no exception object\"$")));
+        // One in a handler, whose result nothing awaits, and one handed to the hook that Python calls for such an
+        // exception, which is also what PyQt6 looks at before it ends the process for one.
+        if (printing())
+            QTest::failOnWarning();
+        else
+        {
+            QTest::ignoreMessage(QtWarningMsg, QRegularExpression(QStringLiteral("^Qross: \"RuntimeError: raised in a handler.nTraceback .* in handler")));
+            QTest::ignoreMessage(QtWarningMsg, QRegularExpression(QStringLiteral("^Qross: \"ValueError: boom.nTraceback .* in boom.*ValueError: boom\"$")));
+        }
+        Host local;
         const auto script = run(R"py(
+import io
 import sys
 
 def boom():
     raise ValueError('boom')
 
+def handler(n):
+    raise RuntimeError('raised in a handler')
+
 replaced = sys.excepthook is not sys.__excepthook__
+shown = io.StringIO()
+stderr, sys.stderr = sys.stderr, shown
 try:
-    boom()
-except ValueError:
-    sys.excepthook(*sys.exc_info())
-sys.excepthook(KeyError, 'no exception object', None)
-)py");
+    Local.fired.connect(handler)
+    Local.fired(1)
+    try:
+        boom()
+    except ValueError:
+        sys.excepthook(*sys.exc_info())
+finally:
+    sys.stderr = stderr
+printed = shown.getvalue()
+)py",
+            &local);
         QVERIFY2(!script->error(), describe(*script).constData());
         QCOMPARE(script->evaluate("replaced")->toBool(), true);
+
+        const QString printed = script->evaluate("printed")->toString();
+        if (!printing())
+        {
+            QCOMPARE(printed, QString());
+            // The hook takes what need not be an exception, as it is free to be called by hand.
+            QTest::ignoreMessage(QtWarningMsg, QRegularExpression(QStringLiteral("^Qross: \"KeyError: no exception object\"$")));
+            QVERIFY2(script->evaluate("sys.excepthook(KeyError, 'no exception object', None)"), describe(*script).constData());
+            return;
+        }
+        const QRegularExpression tracebacks(QStringLiteral("^Traceback .* in handler\\n.*RuntimeError: raised in a handler\\nTraceback .* in boom\\n.*ValueError: boom\\n$"), QRegularExpression::DotMatchesEverythingOption);
+        QVERIFY2(tracebacks.match(printed).hasMatch(), qPrintable(printed));
     }
 
     void listsFunctions()

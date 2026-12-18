@@ -19,6 +19,13 @@ namespace Qross
     /// The same for \p exception, an exception object that need not be raised.
     Error errorOf(PyObject* exception);
 
+    /**
+     * Takes the raised Python exception as one that nothing catches and
+     * reports it the way the \a Manager wants, see
+     * PythonSettings::uncaught: as a warning, or printed by Python.
+     */
+    void reportUncaught();
+
     /// \return whether Python is up. It stays down once the interpreter that started it is gone.
     bool pythonRunning();
 
@@ -35,11 +42,11 @@ namespace Qross
      * and its modules, which keeps them light and gives them a common
      * \c sys.path.
      *
-     * The Python it starts gets a \c sys.excepthook that logs the
-     * exception as a warning, with qrosswarning(). Python calls the hook
-     * for an exception that nothing catches, which is one in code a Qt
-     * binding calls from C++, and PyQt6 ends the process for such an
-     * exception while the hook is still the one Python starts with.
+     * The Python it starts gets a \c sys.excepthook that reports the
+     * exception like reportUncaught(). Python calls the hook for an
+     * exception that nothing catches, which is one in code a Qt binding
+     * calls from C++, and PyQt6 ends the process for such an exception
+     * while the hook is still the one Python starts with.
      *
      * Once a script has loaded PySide6 or PyQt6, Python is not shut down
      * but left running: what the script did with the binding stays in the

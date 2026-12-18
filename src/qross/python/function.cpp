@@ -107,7 +107,7 @@ void PythonFunction::callback(const QVariantList& args)
         PyTuple_SET_ITEM(arguments.get(), i, argument);
     }
     const Ref result(PyErr_Occurred() ? nullptr : PyObject_CallObject(m_callable, arguments.get()));
-    // Nothing awaits the result, so the error can only be logged.
+    // Nothing awaits the result, so the error can only be reported.
     if (!result)
-        qrosswarning(takeException().toString());
+        reportUncaught();
 }
