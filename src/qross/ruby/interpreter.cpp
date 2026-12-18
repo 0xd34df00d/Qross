@@ -191,8 +191,8 @@ void RubyInterpreter::start()
 
     const Dispositions application(applicationSignals);
     const Dispositions crashes(crashSignals);
-    volatile VALUE marker = Qnil;
-    ruby_init_stack(&marker);
+    // Ruby's own macro, since what ruby_init_stack() takes differs: a volatile VALUE* up to Ruby 3.3, a void* since.
+    RUBY_INIT_STACK;
     if (ruby_setup() != 0)
     {
         state = State::Gone;
